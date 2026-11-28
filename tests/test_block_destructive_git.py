@@ -133,6 +133,8 @@ MAIN = r"""2	git reset --hard
 2	git \\n  stash
 2	git -C /x \\n  worktree prune
 0	git log \\n  --oneline
+2	gi\\nt reset --hard
+0	ls \\n  -la
 # A backslash ending a heredoc body line does not continue it.
 2	cat <<'EOF' > f\nC:\\dir\\\nEOF\ngit reset --hard
 # Heredoc bodies are text, unless a shell runs them.

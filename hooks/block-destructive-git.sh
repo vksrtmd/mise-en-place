@@ -13,6 +13,8 @@
 command -v jq >/dev/null || { echo "BLOCKED: jq is not on PATH, so the destructive-git hook can't check this command." >&2; exit 2; }
 input=$(cat)
 cmd=$(jq -r '.tool_input.command // empty' <<<"$input") || { echo "BLOCKED: the destructive-git hook couldn't parse its input." >&2; exit 2; }
+# Fast path: no git, nothing to check. Join continued lines first, as the shell does ("gi\<newline>t").
+[[ ${cmd//$'\\\n'/} == *git* ]] || exit 0
 dir=$(jq -r '.cwd // empty' <<<"$input")
 # Drop heredoc bodies: what cat or "git commit -F -" reads is text, not commands. Keep the body
 # when the line runs a shell (bash <<EOF, cat <<EOF | sh), which executes it.
