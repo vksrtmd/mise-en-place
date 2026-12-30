@@ -2,7 +2,7 @@
 """Digest a Claude Code session for a retro: the agents ranked by output tokens, the hedges in their reports and the
 commands repeated across agents, then a block per transcript (stats, pauses, prompt, friction, report; a
 main block has no report, its prompt is the first user turn that is no setup command such as /clear or /model, and
-every user turn follows, that one included).
+every user turn follows, that one included; an answer in a question dialog as `answered <answer> (<note>) · <question>`).
 Reads only; prints to stdout.
 Usage: [MIN_AGENTS=2] [EXPECTED_RED=<regex>] digest.py <session-dir | session.jsonl> [width]
        digest.py --around <transcript.jsonl> <line> [radius [width]]   the entries within radius (default 3) of a
@@ -818,17 +818,29 @@ def queued_text(e):
     return p if isinstance(p, str) else result_text(p, " ")
 
 
+def dialog_answers(e):
+    """The user's answers to an AskUserQuestion call, a text per question. The answer leads, so a width cut keeps it."""
+    answers, notes = get(e, "toolUseResult", "answers"), get(e, "toolUseResult", "annotations")
+    out = []
+    for question, answer in answers.items() if isinstance(answers, dict) and get(e, "toolUseResult", "questions") is not None else []:
+        note = get(notes, question, "notes")
+        out.append("answered %s%s · %s" % (tostring(answer), " (%s)" % tostring(note) if note else "", question))
+    return out
+
+
 def human_turns(entries):
     """The human's turns, each {l: line, t: time, x: text}: user entries, neither isMeta nor a compaction's summary,
-    whose text (a string, or the joined text blocks of an array) is non-blank once the harness-made pieces are dropped: entries opening with a
-    local-command or task-notification tag, a message from another session or an agent's hand-back (origin peer, or
-    text opening "Another Claude session sent a message"), and <system-reminder> spans. A typed slash command
-    (<command-name>) stays. A message the user typed mid-turn counts too."""
+    whose text (a string, or the joined text blocks of an array) is non-blank once the harness-made pieces are
+    dropped: entries opening with a local-command or task-notification tag, a message from another session or an
+    agent's hand-back (origin peer, or text opening "Another Claude session sent a message"), and <system-reminder>
+    spans. A typed slash command (<command-name>) stays. A message the user typed mid-turn counts too, and so does
+    each answer in a question dialog."""
     out = []
     for l, e in enumerate(entries, 1):
         q = queued_text(e)
         if q is not None and NON_SPACE.search(q):
             out.append({"l": l, "t": hhmm(e.get("timestamp")), "x": q})
+        out += [{"l": l, "t": hhmm(get(e, "timestamp")), "x": a} for a in dialog_answers(e)]
         if not is_type(e, "user") or e.get("isMeta") is True or e.get("isCompactSummary") is True:
             continue
         origin = e.get("origin")

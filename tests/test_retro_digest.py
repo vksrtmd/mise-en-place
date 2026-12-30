@@ -296,6 +296,22 @@ has("digest.py approval", out, "  prompt: <command-message>audit-repo</command-m
 has("digest.py approval", out, "  @1 ??:??: <command-name>/clear</command-name>")
 has("digest.py approval", out, "  @4 ??:??: yes")
 lacks("digest.py approval", out, "being continued")
+# An answer given in a question dialog is a turn, a line per question, the answer first so the width can't cut it; a
+# dialog the user declined holds no answer.
+write(tmp + "/dialog.jsonl", [
+    user("Clean up."),
+    user([{"type": "tool_result", "tool_use_id": "q1", "content": "Your questions have been answered: ..."}],
+         timestamp="2026-01-01T09:30:00.000Z", toolUseResult={
+             "questions": [], "answers": {"Push to main " + "now " * 60 + "?": "Yes, push", "Which\nparts?": ["a", "b"]},
+             "annotations": {"Which\nparts?": {"notes": "skip c"}}}),
+    user([{"type": "tool_result", "tool_use_id": "q2", "is_error": True, "content": "declined"}], toolUseResult="Error: declined"),
+    user([{"type": "tool_result", "tool_use_id": "q3", "content": "x"}], toolUseResult={"answers": {"another tool's": "field"}}),
+])
+out, _ = digest(tmp + "/dialog.jsonl", "60")
+has("digest.py dialog answer", out, "  prompt: Clean up.")
+has("digest.py dialog answer", out, "  @2 09:30: answered Yes, push · Push to main now")
+has("digest.py dialog answer", out, '  @2 09:30: answered ["a","b"] (skip c) · Which parts?')
+check(out.count(": answered ") == 2, "digest.py dialog answer: want 2 answers, got: " + out)
 # ⌛ lines: a call that sat over 5 min before the next entry, and a Bash moved to the background after its timeout; not a
 # gap an API-error pause covers, nor a background run the agent asked for.
 write(tmp + "/wait.jsonl", [
