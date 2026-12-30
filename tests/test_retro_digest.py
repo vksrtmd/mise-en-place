@@ -302,7 +302,7 @@ write(tmp + "/dialog.jsonl", [
     user("Clean up."),
     user([{"type": "tool_result", "tool_use_id": "q1", "content": "Your questions have been answered: ..."}],
          timestamp="2026-01-01T09:30:00.000Z", toolUseResult={
-             "questions": [], "answers": {"Push to main " + "now " * 60 + "?": "Yes, push", "Which\nparts?": ["a", "b"]},
+             "questions": [], "answers": {"Push to main " + "now " * 60 + "?": "Yes, push", "Which\nparts?": "a, b"},
              "annotations": {"Which\nparts?": {"notes": "skip c"}}}),
     user([{"type": "tool_result", "tool_use_id": "q2", "is_error": True, "content": "declined"}], toolUseResult="Error: declined"),
     user([{"type": "tool_result", "tool_use_id": "q3", "content": "x"}], toolUseResult={"answers": {"another tool's": "field"}}),
@@ -310,8 +310,30 @@ write(tmp + "/dialog.jsonl", [
 out, _ = digest(tmp + "/dialog.jsonl", "60")
 has("digest.py dialog answer", out, "  prompt: Clean up.")
 has("digest.py dialog answer", out, "  @2 09:30: answered Yes, push · Push to main now")
-has("digest.py dialog answer", out, '  @2 09:30: answered ["a","b"] (skip c) · Which parts?')
+has("digest.py dialog answer", out, '  @2 09:30: answered a, b (skip c) · Which parts?')
 check(out.count(": answered ") == 2, "digest.py dialog answer: want 2 answers, got: " + out)
+# A reply typed instead of picking an option, a note with no pick, and a dialog that closed itself while the user was
+# away, which is no approval. A dialog turn is no prompt while a typed one exists.
+QS = [{"question": "Push?"}, {"question": "Merge?"}]
+
+
+def dialog(**result):
+    return user([{"type": "tool_result", "tool_use_id": "q", "content": "x"}], toolUseResult=dict({"questions": QS}, **result))
+
+
+write(tmp + "/dialog2.jsonl", [
+    dialog(answers={"Push?": "Yes"}, response="but do not merge"),
+    dialog(answers={}, response="No, delete it."),
+    dialog(answers={"Push?": "Yes"}, annotations={"Merge?": {"notes": "wait for CI"}, "Push?": {"preview": "p"}}),
+    dialog(answers={"Push?": "Yes"}, afkTimeoutMs=60000),
+    user("Go on."),
+])
+out, _ = digest(tmp + "/dialog2.jsonl", "200")
+check(sed_range(out, r"^  prompt:", r"^  -- friction").split("\n")[:-1] == [
+    "  prompt: Go on.", "  -- user turns", "  @1 ??:??: answered but do not merge · Push? Merge?",
+    "  @1 ??:??: answered Yes · Push?", "  @2 ??:??: answered No, delete it. · Push? Merge?",
+    "  @3 ??:??: answered Yes · Push?", "  @3 ??:??: answered (wait for CI) · Merge?",
+    "  @4 ??:??: timed out unanswered, with Yes selected · Push?", "  @5 ??:??: Go on."], "digest.py dialog replies: got " + out)
 # ⌛ lines: a call that sat over 5 min before the next entry, and a Bash moved to the background after its timeout; not a
 # gap an API-error pause covers, nor a background run the agent asked for.
 write(tmp + "/wait.jsonl", [

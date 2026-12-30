@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Digest a Claude Code session for a retro: the agents ranked by output tokens, the hedges in their reports and the
 commands repeated across agents, then a block per transcript (stats, pauses, prompt, friction, report; a
-main block has no report, its prompt is the first user turn that is no setup command such as /clear or /model, and
-every user turn follows, that one included; an answer in a question dialog as `answered <answer> (<note>) · <question>`).
+main block has no report, its prompt is the first typed user turn that is no setup command such as /clear or /model,
+and every user turn follows, that one included; a reply in a question dialog as `answered <reply> (<note>) ·
+<question>`, or `timed out unanswered, with <pick> selected · <question>` when it closed with the user away).
 Reads only; prints to stdout.
 Usage: [MIN_AGENTS=2] [EXPECTED_RED=<regex>] digest.py <session-dir | session.jsonl> [width]
        digest.py --around <transcript.jsonl> <line> [radius [width]]   the entries within radius (default 3) of a
@@ -819,12 +820,24 @@ def queued_text(e):
 
 
 def dialog_answers(e):
-    """The user's answers to an AskUserQuestion call, a text per question. The answer leads, so a width cut keeps it."""
-    answers, notes = get(e, "toolUseResult", "answers"), get(e, "toolUseResult", "annotations")
+    """The user's replies to an AskUserQuestion call: the text typed in place of a pick, then a line per question picked
+    or noted on. The reply leads, so a width cut keeps it. A dialog that closed itself with the user away
+    (afkTimeoutMs) holds picks the user never submitted."""
+    result = get(e, "toolUseResult")
+    questions = get(result, "questions")
+    if questions is None:
+        return []
+    picks, notes = (get(result, f) if isinstance(get(result, f), dict) else {} for f in ("answers", "annotations"))
+    away = truthy(get(result, "afkTimeoutMs"))
     out = []
-    for question, answer in answers.items() if isinstance(answers, dict) and get(e, "toolUseResult", "questions") is not None else []:
-        note = get(notes, question, "notes")
-        out.append("answered %s%s · %s" % (tostring(answer), " (%s)" % tostring(note) if note else "", question))
+    if get(result, "response"):
+        asked = " ".join(tostring(get(q, "question")) for q in iterate(questions))
+        out.append("answered %s · %s" % (tostring(result["response"]), asked))
+    for q in list(picks) + [q for q in notes if q not in picks]:
+        note = get(notes, q, "notes")
+        reply = ([tostring(picks[q])] if q in picks else []) + (["(%s)" % tostring(note)] if note else [])
+        if reply:
+            out.append(("timed out unanswered, with %s selected · %s" if away else "answered %s · %s") % (" ".join(reply), q))
     return out
 
 
@@ -834,13 +847,13 @@ def human_turns(entries):
     dropped: entries opening with a local-command or task-notification tag, a message from another session or an
     agent's hand-back (origin peer, or text opening "Another Claude session sent a message"), and <system-reminder>
     spans. A typed slash command (<command-name>) stays. A message the user typed mid-turn counts too, and so does
-    each answer in a question dialog."""
+    each reply in a question dialog (marked `dialog`)."""
     out = []
     for l, e in enumerate(entries, 1):
         q = queued_text(e)
         if q is not None and NON_SPACE.search(q):
             out.append({"l": l, "t": hhmm(e.get("timestamp")), "x": q})
-        out += [{"l": l, "t": hhmm(get(e, "timestamp")), "x": a} for a in dialog_answers(e)]
+        out += [{"l": l, "t": hhmm(get(e, "timestamp")), "x": a, "dialog": True} for a in dialog_answers(e)]
         if not is_type(e, "user") or e.get("isMeta") is True or e.get("isCompactSummary") is True:
             continue
         origin = e.get("origin")
@@ -864,7 +877,7 @@ def main_prompt_and_turns(entries, w):
     turns = human_turns(entries)
     if not turns:
         return []
-    p = next((t for t in turns if not SETUP_COMMAND.search(t["x"])), turns[0])
+    p = next((t for t in turns if not t.get("dialog") and not SETUP_COMMAND.search(t["x"])), turns[0])
     return ["  prompt: " + squash(p["x"])[:w], "  -- user turns"] + [
         "  @%d %s: %s" % (t["l"], t["t"], squash(t["x"])[:w]) for t in turns]
 
