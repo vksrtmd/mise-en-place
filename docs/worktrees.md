@@ -6,8 +6,9 @@ Make each branch's worktree under `.claude/worktrees/`, inside the repo, so the 
 
 ```sh
 git fetch origin
-taken=$(git ls-remote --heads origin <name> && gh pr list --head <name> --state all && git branch --list <name>) && [ -z "$taken" ] &&
-  git worktree add .claude/worktrees/<name> -b <name> --no-track origin/main || echo "not created; name taken by: $taken"
+if ! taken=$(git ls-remote --heads origin <name> && gh pr list --head <name> --state all && git branch --list <name>); then echo "name check failed"
+elif [ -n "$taken" ]; then echo "name taken by: $taken"
+else git worktree add .claude/worktrees/<name> -b <name> --no-track origin/main; fi
 grep -qxF .claude/worktrees/ .git/info/exclude || echo .claude/worktrees/ >> .git/info/exclude
 ```
 

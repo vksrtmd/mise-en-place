@@ -13,7 +13,7 @@ A **flow** is a path through the skills: one **main flow**, **on-ramps** that me
 ## The main flow: idea → ship
 
 1. **`/discuss`** sharpens the idea into settled decisions, asking you only what it can't decide. In a repo with a `GLOSSARY.md` (or `GLOSSARY-MAP.md`) it also runs `/domain-modeling`, to keep that glossary clean.
-2. **Branch: can you settle every question in conversation?** If a question needs a runnable answer (state, business logic, a UI you have to see), detour through a prototype, bridged by **`/handoff`** in both directions:
+2. **Branch: can you settle every question in conversation?** If a question needs a runnable answer (state, business logic, a UI you have to see, a limit or speed to measure), detour through a prototype, bridged by **`/handoff`** in both directions:
    - **`/handoff`** out, then open a fresh session against that file,
    - **`/prototype`** to answer the question with throwaway code,
    - **`/handoff`** back what you learned, and reference it from the original idea thread.
@@ -65,6 +65,6 @@ At the **boundary** between two phases of a session, pick between continuing, `/
 
 ## Standalone
 
-- **`/prototype`** is a small, throwaway program that answers one design question: does this state model feel right, or what should this UI look like. The prototype is kept on a throwaway branch as a **primary source** while the answer folds into the real code. It's the detour in step 2 of the main flow, and fits any design question hard to settle on paper.
+- **`/prototype`** is a small, throwaway program that answers one design question: does this state model feel right, what should this UI look like, or does this approach hold and how fast is it. The prototype is kept on a throwaway branch as a **primary source** while the answer folds into the real code. It's the detour in step 2 of the main flow, and fits any design question hard to settle on paper.
 - **`/research`**: delegate reading legwork to a **background agent**: it investigates a question against **primary sources**, then leaves a cited Markdown file where the repo keeps such notes. The file it produces is something to take *into* the main flow at `/discuss`, since research feeds the thinking rather than replacing it.
 - **`/agent-prose`** is the reference for writing documents agents consume: skills, AGENTS.md/CLAUDE.md, rules and pointed-at docs. **`/review-skill`** reviews a skill against it, then runs the skill to settle what reading can't.

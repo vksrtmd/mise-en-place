@@ -24,7 +24,7 @@ Before you build a feature or fix a bug, read `~/.claude/docs/track-builds.md`. 
 
 - CI: before the first `gh` call that reads CI status, read the CI bullet of `~/.claude/docs/issue-tracker.md`, and wait on runs with its polling loop in the background.
 - Waits: in a wait command (a poll, a watch, a sleep loop), keep stderr in its output, so an early exit names its reason.
-- Scripts the user runs (a workflow's `run:` step included): run it here first, on stand-in input where the real one is out of reach. Have it do everything in one pass: report every failure and carry on, print the measured values beside each verdict, and write its output to a file in the repo.
+- Scripts the user runs: before handing over a script or a workflow's `run:` step, run it here, on stand-in input where the real one is out of reach. A script for the user's machine does everything in one pass: it reports every failure and carries on, prints the measured values beside each verdict, and saves its inputs and output in the repo.
 - Context: suggest `/compact` at the first boundary (a PR opened or merged, a ticket done, a batch integrated) after about 150k tokens, and by 250k at the latest.
 
 ## Source files

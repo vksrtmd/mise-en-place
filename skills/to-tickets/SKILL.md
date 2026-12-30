@@ -16,7 +16,7 @@ Read the issue tracker doc your instructions point at for its operations and tri
 
 Work from the conversation. When the user passes a reference (a spec path, an issue number or URL) as an argument, fetch it and read its full body and comments. Any other argument text is an instruction on the breakdown ("group aggressively", "one ticket per service"): apply it in the first draft (see step 5).
 
-Use the domain glossary's vocabulary in specs, titles and descriptions, and respect ADRs in the area, when the repo has them.
+Use the domain glossary's vocabulary in specs, titles and descriptions (before publishing, grep each draft for the glossary's _Avoid_ terms and replace each hit used in that sense), and respect ADRs in the area, when the repo has them.
 
 ### 2. Explore the codebase (optional)
 

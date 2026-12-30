@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, explore what a UI should look like, or measure whether an approach holds or how fast it is.
+description: Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, explore what a UI should look like, or measure, before building on an approach, whether it holds or how fast it is.
 ---
 
 # Prototype
@@ -9,7 +9,7 @@ A prototype is throwaway code that answers one question. Write the question in o
 
 ## Pick the shape
 
-The question picks it. When it is ambiguous and the user isn't around, take the shape the surrounding code suggests (a backend module → logic, a page or component → UI) and state that assumption beside the question.
+The question picks it. When it is ambiguous and the user isn't around, take the shape the surrounding code suggests (a backend module → logic, a page or component → UI, a limit, format or speed claim → probe) and state that assumption beside the question.
 
 ### Logic: "does this state model feel right?"
 
@@ -44,6 +44,6 @@ Hand over the file, the URL with its variant keys, or a probe's command and meas
 
 Once the question is answered:
 
-1. Commit the whole prototype, every variant included, to a throwaway branch kept out of main: it stays as a primary source. Push it when the repo has a remote, then remove its worktree and local copy, per Clean up in `~/.claude/docs/worktrees.md`, when that file exists.
+1. Commit the whole prototype, every variant included, to a throwaway branch kept out of main: it stays as a primary source. With a remote, push it, then remove its worktree and local branch; with none, remove the worktree and keep the branch.
 2. Record the verdict, the question it settled and that branch's name on the implementation issue when there is one, otherwise in the commit message.
 3. Fold the decision into the real code (a probe has none to fold): the validated logic module lifts into its real module; the winning variant is rewritten to production standard in its host page, or promoted to a real route when it had none, and the other variants, the switcher and any throwaway route go.
