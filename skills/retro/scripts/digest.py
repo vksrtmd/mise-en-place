@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Digest a Claude Code session for a retro: the agents ranked by output tokens, the hedges in their reports and the
 commands repeated across agents, then a block per transcript (stats, pauses, prompt, friction, report; a
-main block adds the prompt, the first user turn that is no setup command such as /clear or /model, and every user
-turn, that one included).
+main block has no report, its prompt is the first user turn that is no setup command such as /clear or /model, and
+every user turn follows, that one included).
 Reads only; prints to stdout.
 Usage: [MIN_AGENTS=2] [EXPECTED_RED=<regex>] digest.py <session-dir | session.jsonl> [width]
        digest.py --around <transcript.jsonl> <line> [radius [width]]   the entries within radius (default 3) of a
@@ -20,8 +20,8 @@ Usage: [MIN_AGENTS=2] [EXPECTED_RED=<regex>] digest.py <session-dir | session.js
        digest.py --text <transcript.jsonl> [width]   the agent's prose, a line per text block, width default 400
        digest.py --calls <transcript.jsonl> [width]   the tool calls, a line each as `@line Name: input`, width default 400
        digest.py --prompt <transcript.jsonl>   the first string prompt, whole: not squashed, not cut
-       digest.py --entry <transcript.jsonl> <line>...   the entries at these @lines, whole: not squashed, not cut, each
-         under an `@line type` heading
+       digest.py --entry <transcript.jsonl> <line>...   the entries at these @lines, each under an `@line type`
+         heading: whole, not squashed, not cut; an image or document as `[<type> block]`
        digest.py --help | -h
   <session-dir> is ~/.claude/projects/<project>/<session-id>; the .jsonl beside it is the main log.
   The main log is read only up to the first digest.py call naming this session, so the retro's calls stay out of it.
@@ -152,8 +152,9 @@ READER_WORD = rx(r"^(?:cd|echo|printf|ls|wc|sort|uniq|cut|tr|cat|head|tail|sed|n
                  r"|done|fi|git (?:show|diff|log|grep))(?:\s|$|\))|^\[\[?\s|^(?:do|then|else)?[\s)]*$")
 ASSIGNMENT_ONLY = rx(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|\S*)\s*)+$")
 # Built-in commands that set the harness up: typed before the ask, never the ask.
-SETUP_COMMAND = rx(r"^\s*(?:<command-message>[^<]*</command-message>\s*)?<command-name>/(?:add-dir|clear|compact|config|effort"
-                   r"|fast|login|mcp|model|output-style|permissions|plugin|rename|resume|theme)</command-name>")
+SETUP_COMMAND = rx(r"^\s*(?:<command-message>[^<]*</command-message>\s*)?<command-name>/(?:add-dir|agents|clear|compact|config|context"
+                   r"|cost|effort|exit|fast|help|hooks|ide|login|logout|mcp|memory|model|output-style|permissions|plugin"
+                   r"|quit|rename|resume|status|statusline|theme|usage)</command-name>")
 DIFF_HEAD = rx(r"^diff --git ")
 DIFF_FILE = rx(r"^(?:diff --git|index |--- |\+\+\+ |new file|deleted file|similarity|rename|old mode|new mode"
                r"|Binary files)")
@@ -1178,17 +1179,15 @@ def whole_entries(path, numbers):
         if not 0 < n <= len(lines) or not lines[n - 1].strip():
             fail("no entry at line %d of %s" % (n, path))
         e = parse_line(lines[n - 1], path, n)
-        content = get(e, "message", "content")
-        if queued_text(e) is not None:
-            shown = [queued_text(e)]
-        elif isinstance(content, str):
-            shown = [content]
-        elif blocks(e):
-            shown = [whole_block(b) for b in blocks(e)]
-        else:
-            shown = [tojson(e)]
-        out += ([""] if out else []) + ["@%d %s" % (n, tostring(get(e, "type")))] + shown
+        queued = get(e, "attachment", "type") == "queued_command"
+        content = get(e, "attachment", "prompt") if queued else get(e, "message", "content")
+        out += ([""] if out else []) + ["@%d %s" % (n, tostring(get(e, "type"))), whole_text(content or e)]
     return out
+
+
+def whole_text(content):
+    return "\n".join(whole_block(b) if isinstance(b, dict) else tostring(b) for b in content) \
+        if isinstance(content, list) else tostring(content)
 
 
 def whole_block(b):
@@ -1198,8 +1197,12 @@ def whole_block(b):
         fields = ["%s: %s" % (k, tostring(v)) for k, v in given.items()] if isinstance(given, dict) else [tostring(given)]
         return "\n".join(["%s:" % tostring(b.get("name"))] + fields)
     if kind == "tool_result":
-        return "result%s: %s" % (" (error)" if truthy(b.get("is_error")) else "", result_text(b.get("content"), "\n"))
-    return tostring(b.get("text")) if kind == "text" else "[%s block]" % tostring(kind)
+        return "result%s: %s" % (" (error)" if truthy(b.get("is_error")) else "", whole_text(b.get("content")))
+    if kind == "thinking":
+        return "thinking: " + tostring(b.get("thinking"))
+    if kind in ("image", "document"):
+        return "[%s block]" % kind
+    return tostring(b.get("text")) if kind == "text" else tojson(b)
 
 
 def usage(text):

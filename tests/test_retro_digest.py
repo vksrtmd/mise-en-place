@@ -264,7 +264,7 @@ out, _ = digest(tmp + "/slash-args.jsonl", "200")
 has("digest.py slash prompt with arguments", out, "  prompt: <command-name>/doctor</command-name>")
 has("digest.py slash prompt with arguments", out, "  @2 ??:??: yes")
 # A command that only sets the harness up is no prompt, arguments or not.
-for name, args in (("model", "opus"), ("compact", "keep the plan"), ("plugin", "install x@y")):
+for name, args in (("model", "opus"), ("compact", "keep the plan"), ("plugin", "install x@y"), ("context", ""), ("status", "")):
     write(tmp + "/slash-setup.jsonl", [
         user("<command-name>/%s</command-name>\n<command-message>%s</command-message>\n<command-args>%s</command-args>" % (name, name, args)),
         user("Fix the flaky login test."),
@@ -442,6 +442,16 @@ check((out, st) == ("@3 user\nresult (error): line 1\n  line 2\n\n@2 assistant\n
 out, _ = digest("--entry", tmp + "/entry.jsonl", "1", "5", "6")
 check(out == "@1 user\nGo.\n\n  Indented <system-reminder>kept</system-reminder>\n\n@5 system\n"
       '{"type":"system","subtype":"compact_boundary"}\n\n@6 attachment\nstop\nit', "digest.py --entry kinds: got %r" % out)
+# A subagent's report queued mid-turn, thinking, and result parts that are no text.
+write(tmp + "/entry2.jsonl", [
+    jl({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "report\n1. a", "origin": {"kind": "peer"}}}),
+    jl({"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": "hm\nso", "signature": "zz"}]}}),
+    res("e2", False, [{"type": "tool_reference", "tool_name": "Monitor"}, {"type": "text", "text": "ok"},
+                      {"type": "image", "source": {"data": "AAAA"}}]),
+])
+out, _ = digest("--entry", tmp + "/entry2.jsonl", "1", "2", "3")
+check(out == "@1 attachment\nreport\n1. a\n\n@2 assistant\nthinking: hm\nso\n\n@3 user\nresult: "
+      '{"type":"tool_reference","tool_name":"Monitor"}\nok\n[image block]', "digest.py --entry parts: got %r" % out)
 for args, want, text in ((["1", "x"], 1, "line must be a number"), ([], 1, "usage"), (["9"], 2, "no entry at line 9"),
                          (["4"], 2, "no entry at line 4"), (["0"], 2, "no entry at line 0")):
     out, st = digest("--entry", tmp + "/entry.jsonl", *args)
