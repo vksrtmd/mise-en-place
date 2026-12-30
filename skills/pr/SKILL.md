@@ -33,7 +33,7 @@ The summary stands alone: a reader who stops there knows what changed and why, i
 ## Risk
 
 - **Door**: a two-way door can be walked back, a one-way door cannot (destructive actions, hard-to-reverse decisions).
-- **Blast radius**: the widest scope a bad merge reaches, on the template's scale: layout shift, breakages for consumers, mobile responsiveness, and the like.
+- **Blast radius**: the widest scope a bad merge reaches, on the template's scale.
 
 The tail after the radius names what can't be walked back for a one-way door, else the worst break for any radius but `none`; a two-way door with radius `none` ends at the radius. Done when the line states door and radius, plus that tail whenever it applies.
 
