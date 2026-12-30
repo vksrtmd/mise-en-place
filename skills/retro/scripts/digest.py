@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Digest a Claude Code session for a retro: the agents ranked by output tokens, the hedges in their reports and the
 commands repeated across agents, then a block per transcript (stats, pauses, prompt, friction, report; a
-main block adds the prompt and user turns).
+main block adds the prompt, the first user turn that is no setup command such as /clear or /model, and every user
+turn, that one included).
 Reads only; prints to stdout.
 Usage: [MIN_AGENTS=2] [EXPECTED_RED=<regex>] digest.py <session-dir | session.jsonl> [width]
        digest.py --around <transcript.jsonl> <line> [radius [width]]   the entries within radius (default 3) of a
@@ -19,13 +20,16 @@ Usage: [MIN_AGENTS=2] [EXPECTED_RED=<regex>] digest.py <session-dir | session.js
        digest.py --text <transcript.jsonl> [width]   the agent's prose, a line per text block, width default 400
        digest.py --calls <transcript.jsonl> [width]   the tool calls, a line each as `@line Name: input`, width default 400
        digest.py --prompt <transcript.jsonl>   the first string prompt, whole: not squashed, not cut
+       digest.py --entry <transcript.jsonl> <line>...   the entries at these @lines, whole: not squashed, not cut, each
+         under an `@line type` heading
        digest.py --help | -h
   <session-dir> is ~/.claude/projects/<project>/<session-id>; the .jsonl beside it is the main log.
   The main log is read only up to the first digest.py call naming this session, so the retro's calls stay out of it.
   EXPECTED_RED matches the commands whose failures were meant (a before-state script, a mutation run); a red-at.sh
   run whose setup succeeded is. A meant red that matches none of the ~ rules below still shows as `!`.
 Exit status: 0, or 1 on bad usage (a missing argument, a non-numeric line, radius or width), 2 on a session or
-  transcript it can't find, read or parse, 5 on a timestamp that isn't %Y-%m-%dT%H:%M:%SZ.
+  transcript it can't find, read or parse, or an --entry line that holds no entry, 5 on a timestamp that
+  isn't %Y-%m-%dT%H:%M:%SZ.
 Stats line: `results N KB, largest N KB` counts a result the harness persisted (the log holds a preview that starts
   `<persisted-output>`) at the size its `Output too large (83.3KB)` header names, not the preview's.
   An AskUserQuestion call prints as `AskUserQuestion: [<label> | <label> ...] <question>` per question, cut to width:
@@ -162,8 +166,6 @@ PASSED_NAME = rx(r"^\s*(?:✔|ok [0-9]+ -|--- PASS:)\s*(?P<n>.+?)(?:\s+\([0-9.]+
 BACKGROUNDED = rx(r"^\s*Command\b.*(?:moved to (?:the )?background|automatically backgrounded|backgrounded after)", re.I)
 BRIEF_LIMIT = rx(r"^(?:skip|leave)\b|\b(?:do(?:n.t| not)|never|only|without|no need)\b", re.I)
 NOT_HUMAN = rx(r"^\s*(?:<(?:local-command-(?:caveat|stdout|stderr)|task-notification)>|Another Claude session sent a message)")
-# What a slash command without arguments leaves nothing of.
-SLASH_TAGS = rx(r"<command-(name|message)>[\s\S]*?</command-\1>|</?command-args>")
 HARNESS_TEXT = rx(r"^\s*(?:<system-reminder>[\s\S]*</system-reminder>\s*$|# Environment update)")
 HEADING = rx(r"^\s*(?:#|\*\*)")
 NON_SPACE = rx(r"\S")
@@ -816,8 +818,8 @@ def queued_text(e):
 
 
 def human_turns(entries):
-    """The human's turns, each {l: line, t: time, x: text}: user entries that are not isMeta, whose text (a string, or
-    the joined text blocks of an array) is non-blank once the harness-made pieces are dropped: entries opening with a
+    """The human's turns, each {l: line, t: time, x: text}: user entries, neither isMeta nor a compaction's summary,
+    whose text (a string, or the joined text blocks of an array) is non-blank once the harness-made pieces are dropped: entries opening with a
     local-command or task-notification tag, a message from another session or an agent's hand-back (origin peer, or
     text opening "Another Claude session sent a message"), and <system-reminder> spans. A typed slash command
     (<command-name>) stays. A message the user typed mid-turn counts too."""
@@ -826,7 +828,7 @@ def human_turns(entries):
         q = queued_text(e)
         if q is not None and NON_SPACE.search(q):
             out.append({"l": l, "t": hhmm(e.get("timestamp")), "x": q})
-        if not is_type(e, "user") or e.get("isMeta") is True:
+        if not is_type(e, "user") or e.get("isMeta") is True or e.get("isCompactSummary") is True:
             continue
         origin = e.get("origin")
         if origin is not None and not isinstance(origin, dict):
@@ -849,11 +851,9 @@ def main_prompt_and_turns(entries, w):
     turns = human_turns(entries)
     if not turns:
         return []
-    p = next((t for t in turns if NON_SPACE.search(SLASH_TAGS.sub("", t["x"]))
-              and not SETUP_COMMAND.search(t["x"])), turns[0])
-    out = ["  prompt: " + squash(p["x"])[:w], "  -- user turns"]
-    out += ["  @%d %s: %s" % (t["l"], t["t"], squash(t["x"])[:w]) for t in turns if t["l"] != p["l"]]
-    return out
+    p = next((t for t in turns if not SETUP_COMMAND.search(t["x"])), turns[0])
+    return ["  prompt: " + squash(p["x"])[:w], "  -- user turns"] + [
+        "  @%d %s: %s" % (t["l"], t["t"], squash(t["x"])[:w]) for t in turns]
 
 
 # --- Sections of the output
@@ -1114,7 +1114,7 @@ def glob_agents(d):
     return [os.path.join(d, "subagents", n) for n in names if n.startswith("agent-") and n.endswith(".jsonl")]
 
 
-# --- --around and --text
+# --- --around, --text and --entry
 
 def around(path, n, r, w):
     """The r printed entries before line n, line n and the r printed entries after it; entries that only carry harness
@@ -1169,6 +1169,39 @@ def text_blocks(path, w):
     return out
 
 
+def whole_entries(path, numbers):
+    """The entries at the given lines, uncut, each under an `@line type` heading, a blank line between them. A text,
+    call or result prints with its line breaks; an entry with no message prints as JSON."""
+    lines = read_lines(path)
+    out = []
+    for n in numbers:
+        if not 0 < n <= len(lines) or not lines[n - 1].strip():
+            fail("no entry at line %d of %s" % (n, path))
+        e = parse_line(lines[n - 1], path, n)
+        content = get(e, "message", "content")
+        if queued_text(e) is not None:
+            shown = [queued_text(e)]
+        elif isinstance(content, str):
+            shown = [content]
+        elif blocks(e):
+            shown = [whole_block(b) for b in blocks(e)]
+        else:
+            shown = [tojson(e)]
+        out += ([""] if out else []) + ["@%d %s" % (n, tostring(get(e, "type")))] + shown
+    return out
+
+
+def whole_block(b):
+    kind = b.get("type")
+    if kind == "tool_use":
+        given = b.get("input")
+        fields = ["%s: %s" % (k, tostring(v)) for k, v in given.items()] if isinstance(given, dict) else [tostring(given)]
+        return "\n".join(["%s:" % tostring(b.get("name"))] + fields)
+    if kind == "tool_result":
+        return "result%s: %s" % (" (error)" if truthy(b.get("is_error")) else "", result_text(b.get("content"), "\n"))
+    return tostring(b.get("text")) if kind == "text" else "[%s block]" % tostring(kind)
+
+
 def usage(text):
     sys.stderr.write("digest.py: usage: %s\n" % text)
     sys.exit(1)
@@ -1202,6 +1235,10 @@ def main(argv):
             usage("digest.py --to-read <session-dir | session.jsonl> [radius [width]]")
         emit(to_read_windows(argv[1], number(argv[2] if len(argv) > 2 and argv[2] else "1", "radius"),
                              number(argv[3] if len(argv) > 3 and argv[3] else "400", "width"), os.environ))
+    elif first == "--entry":
+        if len(argv) < 3 or not argv[1]:
+            usage("digest.py --entry <transcript.jsonl> <line>...")
+        emit(whole_entries(argv[1], [number(a, "line") for a in argv[2:]]))
     elif first == "--prompt":
         if len(argv) < 2 or not argv[1]:
             usage("digest.py --prompt <transcript.jsonl>")
