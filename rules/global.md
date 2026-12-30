@@ -29,7 +29,7 @@ Before you build a feature or fix a bug, read `~/.claude/docs/track-builds.md`. 
 
 ## Source files
 
-Create and edit source files with the Write and Edit tools, also where the harness allows a Bash heredoc: they load the `~/.claude/rules/` files whose `paths:` match, and a heredoc doesn't.
+Create and edit every repo file (source, docs, workflows) with the Write and Edit tools, many calls in one message for a batch, also where the harness suggests shell edits: they load the `~/.claude/rules/` files whose `paths:` match, and a heredoc or a script loads none. A script may make a mechanical change across many files (a rename, a moved import) once you have Read one file of each type it touches, which loads the same rules.
 
 ## Memory
 
