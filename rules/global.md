@@ -27,9 +27,9 @@ Before you build a feature or fix a bug, read `~/.claude/docs/track-builds.md`. 
 - Scripts the user runs: before handing over a script or a workflow's `run:` step, run it here, on stand-in input where the real one is out of reach. A script for the user's machine does everything in one pass: it reports every failure and carries on, prints the measured values beside each verdict, and saves its inputs and output in the repo.
 - Context: suggest `/compact` at the first boundary (a PR opened or merged, a ticket done, a batch integrated) after about 150k tokens, and by 250k at the latest.
 
-## Source files
+## Repo files
 
-Create and edit source files with the Write and Edit tools, also where the harness allows a Bash heredoc: they load the `~/.claude/rules/` files whose `paths:` match, and a heredoc doesn't.
+Create and edit every repo file (source, docs, workflows) with the Write and Edit tools, many calls in one message for a batch, also where the harness suggests shell edits: they load the `~/.claude/rules/` files whose `paths:` match, and a heredoc or a script loads none. A script may make a mechanical change across many files (a rename, a moved import) once you have Read one file of each type it touches (each extension, and each specially named file such as `README.md` or `package.json`), which loads those files' rules.
 
 ## Memory
 

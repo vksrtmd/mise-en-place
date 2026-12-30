@@ -15,7 +15,7 @@ description: "TDD: use when building a feature or fixing a bug test-first, or wr
    - **Neither** (you run as a background subagent handed no items): choose them yourself and list them in your report.
 4. **Red**: read [tests.md](tests.md) (and [mocking.md](mocking.md) when the test needs a mock), then write one failing test at a listed seam, meeting the Test targets. For a bug, the first test follows *Bugs* below.
 5. **Green**: write only the code that test needs.
-6. Repeat from 4, one test, one minimal implementation per cycle.
+6. Repeat from 4, one test, one minimal implementation per cycle. For a list of small independent items (review findings whose fixes don't depend on each other, so one teaches little about the next), you may write all their failing tests first: run them, check that each fails for its own reason, then implement one item at a time, running its test after each.
 
 **Conflicts**: when, at any step, a requirement (a handed item, the user's request) leaves a behaviour open or the code contradicts it (an ordering it doesn't fix, behaviour that looks like a bug), finish the seams no conflict touches, then stop and report every conflict at once: the requirement, what the code does, and the options. A suspected bug stays unpinned until the user answers, directly or through whoever briefed you.
 
@@ -28,7 +28,7 @@ Done when every listed seam, and every handed item a test can show, has a green 
 - **Through the interface**: assert via the public interface, so a refactor that keeps behavior leaves the test green.
 - **Named as a specification**: the name states a capability ("user can checkout with valid cart"), and the test makes one logical assertion about it.
 - **Independent expected values**: take them from a known-good literal, a worked example, or the spec, so the assertion can disagree with the code.
-- **Vertical slices**: each test is a **tracer bullet** that responds to what the last cycle taught you, so the test structure follows what you learn about the implementation.
+- **Vertical slices**: each test is a **tracer bullet** that responds to what the last cycle taught you, so the test structure follows what you learn about the implementation. Step 6's batch of independent items is the exception.
 
 ## Bugs: red before theory
 
