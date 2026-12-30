@@ -154,7 +154,7 @@ ASSIGNMENT_ONLY = rx(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|\S*)\s*)+$")
 # Built-in commands that set the harness up: typed before the ask, never the ask.
 SETUP_COMMAND = rx(r"^\s*(?:<command-message>[^<]*</command-message>\s*)?<command-name>/(?:add-dir|agents|clear|compact|config|context"
                    r"|cost|effort|exit|fast|help|hooks|ide|login|logout|mcp|memory|model|output-style|permissions|plugin"
-                   r"|quit|rename|resume|status|statusline|theme|usage)</command-name>")
+                   r"|quit|rename|resume|status|theme|usage)</command-name>")
 DIFF_HEAD = rx(r"^diff --git ")
 DIFF_FILE = rx(r"^(?:diff --git|index |--- |\+\+\+ |new file|deleted file|similarity|rename|old mode|new mode"
                r"|Binary files)")
