@@ -70,11 +70,13 @@ at() {
 
 # Succeeds when "git ... branch -D <names>" loses no commit: each tip is on a ref other than the
 # named branches (origin's copy, main), or its diff since the default branch forked landed
-# there as one commit (a squash merge).
+# there as one commit (a squash merge). Returns 2 when it can't tell which directory git runs in.
 lossless() {
   local d=$dir t tip def mb id skip=0 n=0 names=() tips=()
-  [[ ${1%% branch *} =~ \ -C\ ([^\ ]+) ]] && d=$(at "${BASH_REMATCH[1]}")
-  [[ -n $d ]] || return 1
+  # The quote stripping emptied a quoted -C path, which leaves "-C" last.
+  if [[ ${1%% branch *} == *" -C" ]]; then d=
+  elif [[ ${1%% branch *} =~ \ -C\ ([^\ ]+) ]]; then d=$(at "${BASH_REMATCH[1]}"); fi
+  [[ -n $d ]] || return 2
   for t in ${1#* branch }; do
     ((skip)) && { skip=0; continue; }
     case $t in
@@ -145,9 +147,13 @@ while IFS= read -r seg; do
     *" branch "*)
       # -D, or -d with -f, deletes an unmerged branch and its reflog; -d alone refuses to, squash merges included.
       [[ $args =~ \ -[[:alpha:]]*D || ($args =~ \ (--delete|-[[:alpha:]]*d) && $args =~ \ (--force|-[[:alpha:]]*f)) ]] &&
-        ! lossless "$args" && {
+        { lossless "$args"; rc=$?; ((rc)); } && {
+          ((rc == 2)) &&
+            block "git branch -D" "runs where the hook can't tell which directory it is in, so it can't check the branch. Give 'cd' or 'git -C' a literal, unquoted path"
           # The quote stripping and the split on ` and ( above lose the expansion; $unquoted keeps it.
-          re=$' branch [^;&|\n]*[$`]'
+          # Only a branch command that deletes counts, with the expansion on either side of its flag.
+          sep=$'[^;&|\n]*' del=' (-[[:alpha:]]*[dD]|--delete)'
+          re=" branch($sep$del$sep[\$\`]|$sep[\$\`]$sep$del)"
           [[ $unquoted =~ $re ]] &&
             block "git branch -D" "names a branch through \$ or a backtick, which the hook can't expand to check. Pass branch names literally"
           block "git branch -D" "deletes commits that are on no other ref and not merged into the default branch, maybe another agent's. Push the branch or merge it first; the hook checks before the command runs, so a merge earlier in the same command doesn't count. Once merged, delete it with 'git branch -d'"

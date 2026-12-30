@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse(Bash): warn when `gh pr create|edit` from an issue branch sends a body (--body, or
 # --body-file read from the command's heredoc or a file) without a keyword that closes an issue
-# (`Closes #<n>`).
+# (`Closes #<n>`), or `Part of #<n>` for the branch's own issue, which stays open.
 
 input=$(cat)
 cmd=$(jq -r '.tool_input.command // empty' <<<"$input")
@@ -26,7 +26,8 @@ fi
 # GitHub closes the issue on any of these keywords, in any case.
 shopt -s nocasematch
 [[ $body =~ (^|[^[:alnum:]])(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+#[0-9] ]] && exit 0
+[[ $branch =~ ^([0-9]+)- ]] && [[ $body =~ (^|[^[:alnum:]])part\ of\ #${BASH_REMATCH[1]}([^0-9]|$) ]] && exit 0
 
 jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext:
-  "The PR body you are sending has no `Closes #<n>`. If this branch is named `<issue_number>-<slug>` and delivers that issue, the body must say `Closes #<n>`. `Refs` leaves the issue open after merge. Keep `Refs` only for partial work."}}'
+  "The PR body you are sending has no `Closes #<n>`. If this branch is named `<issue_number>-<slug>` and delivers that issue, the body must say `Closes #<n>`. When the issue stays open after the merge, write `Part of #<n>` with the same number."}}'
 exit 0

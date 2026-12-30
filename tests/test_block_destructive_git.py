@@ -181,6 +181,7 @@ BRANCH_D = r"""0	git -C repo branch -D squashed
 2	git branch -D squashed
 2	cd plain && git branch -D squashed
 2	cd "repo" && git branch -D squashed
+2	cd repo && git -C "../plain" branch -D squashed
 # Known issue, pinned: the cd stays in force after its subshell.
 0	(cd repo) ; git branch -D squashed
 """
@@ -192,9 +193,19 @@ git -C repo branch -D research/`echo x`
 git -C repo branch -D $(echo local)
 """
 
+# The block reason when the hook can't tell the directory, whatever other lines hold.
+UNKNOWN_DIR = r"""cd $R && git branch -D squashed
+R=repo; cd $R || exit 1\ngit branch -D squashed\nB=x; git branch --list $B
+cd "repo" && git branch -D squashed
+git -C $R branch -D squashed
+git -C "repo" branch -D squashed
+"""
+
 # A literal branch name keeps the unmerged reason when a $ or backtick sits in heredoc text or on another line.
 NO_OTHER_REF = r"""git -C repo branch -D local copy && python3 - <<'X'\nnote = "a branch `named` $here"\nX
 git -C repo branch -D local copy\necho $HOME
+git -C repo branch -D local copy\ngit -C repo branch --list $B
+git -C repo branch -D local copy; git branch --list $B-dev
 """
 
 
@@ -303,6 +314,14 @@ def main():
                 continue
             if "literally" not in hook_run(hook, cmd, cwd=tmp)[2]:
                 report("%s: '%s' blocks without the pass-literally reason" % (hook, cmd))
+
+        for cmd in UNKNOWN_DIR.split("\n"):
+            if not cmd:
+                continue
+            cmd = cmd.replace("\\n", "\n")
+            err = hook_run(hook, cmd, cwd=tmp)[2]
+            if "which directory" not in err:
+                report("%s: '%s' blocks without the unknown-directory reason: %s" % (hook, cmd, err))
 
         for cmd in NO_OTHER_REF.split("\n"):
             if not cmd:

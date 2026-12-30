@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, or explore what a UI should look like.
+description: Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, explore what a UI should look like, or measure whether an approach holds or how fast it is.
 ---
 
 # Prototype
@@ -28,18 +28,22 @@ Three variants (five at most) that disagree on structure: layout, information hi
 - One shared floating switcher, styled apart from the design: ← and → buttons and arrow keys (ignored while a field has focus) cycle the variants, a label names the current one, the router updates `?variant=` so a variant survives reload, and it renders only outside production builds.
 - A variant that mutates calls a stub.
 
+### Probe: "does this hold, or how fast is it?"
+
+A script or small program in the language the answer depends on, printing the measured values the answer rests on. Checks that back a claim belong in it.
+
 ## Build rules
 
-- Write it without tests, polish or abstractions, with only the error handling that keeps it running (it sits outside the test-first loop).
+- Write it without tests (a probe's checks aside), polish or abstractions, with only the error handling that keeps it running (it sits outside the test-first loop).
 - Keep state in memory. When the question is about persistence, use a scratch DB or file named `PROTOTYPE-wipe-me`.
 - Put it next to the code it is for, named so a reader sees it is a prototype.
 
 ## Hand over and capture
 
-Hand over the file, or the URL with its variant keys. The feedback worth having sounds like "that shouldn't be possible" or "the header from B with the sidebar from C"; add the actions, scenarios or variants it asks for.
+Hand over the file, the URL with its variant keys, or a probe's command and measured values. When a page has not run in a real browser, say so there. The feedback worth having sounds like "that shouldn't be possible" or "the header from B with the sidebar from C"; add the actions, scenarios or variants it asks for.
 
 Once the question is answered:
 
-1. Commit the whole prototype, every variant included, to a throwaway branch kept out of main: it stays as a primary source.
+1. Commit the whole prototype, every variant included, to a throwaway branch kept out of main: it stays as a primary source. Push it when the repo has a remote, then remove its worktree and local copy, per Clean up in `~/.claude/docs/worktrees.md`, when that file exists.
 2. Record the verdict, the question it settled and that branch's name on the implementation issue when there is one, otherwise in the commit message.
-3. Fold the decision into the real code: the validated logic module lifts into its real module; the winning variant is rewritten to production standard in its host page, or promoted to a real route when it had none, and the other variants, the switcher and any throwaway route go.
+3. Fold the decision into the real code (a probe has none to fold): the validated logic module lifts into its real module; the winning variant is rewritten to production standard in its host page, or promoted to a real route when it had none, and the other variants, the switcher and any throwaway route go.

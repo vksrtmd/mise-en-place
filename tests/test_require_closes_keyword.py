@@ -30,6 +30,9 @@ w	gh pr create -t x -F missing.md
 -	gh pr create -t x --body-file - <<'EOF'\nCloses #4\nEOF
 w	gh pr create -t x --body-file - <<'EOF'\nRefs #4\nEOF
 w	cd issue && gh pr create -t x --body "Refs #4"
+-	cd issue && gh pr create -t x --body "Part of #7"
+w	cd issue && gh pr create -t x --body "Part of #4"
+w	cd issue && gh pr create -t x --body "Part of #70"
 -	cd plain && gh pr create -t x --body "Refs #4"
 -	cd "plain" && gh pr create -t x --body "Refs #4"
 w	cd plain && gh pr create -t x --head 7-x --body "Refs #4"
