@@ -7,9 +7,6 @@
       }
     }
   },
-  "enabledPlugins": {
-    "hookify@claude-plugins-official": false
-  },
   "outputStyle": "terse",
   "model": "opus",
   "hooks": {
