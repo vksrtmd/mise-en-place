@@ -44,7 +44,9 @@ for a in "$@"; do
       | [$e[] | select(.timestamp != null)] as $t
       | ($t | map(.timestamp)) as $ts
       | ([$t[].gitBranch | select(. != null and . != "")]) as $b
-      | ([$e[] | select(.type == "assistant") | .message.usage.output_tokens // 0] | add // 0) as $o
+      # The log repeats a message usage on the line of each content block: count the last line of each message id.
+      | ([$e[] | select(.type == "assistant") | .message | objects] | to_entries
+         | group_by(.value.id // .key) | map(.[-1].value.usage.output_tokens // 0) | add // 0) as $o
       | [$e[] | select(.type == "user" and .isMeta != true and (.message.content | type) == "string")
            | .message.content | select(test("^\\s*<local-command") | not)] as $us
       | (($us[0] // "") | test("^\\s*<command-name>/clear</command-name>")) as $cleared

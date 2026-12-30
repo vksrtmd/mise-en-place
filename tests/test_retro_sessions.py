@@ -79,6 +79,13 @@ check(body(out)[0][4:12] == "dddddddd", "sessions.sh: merged list not newest fir
 out, _ = sess("-n", "1", "/w/repo", "/w/repo/wt")
 has("sessions.sh", out, "dddddddd")
 lacks("sessions.sh", out, "cccccccc")
+# A message the log splits over several lines, each repeating its usage, counts once, at its last line.
+os.makedirs(sp + "/-w-split", exist_ok=True)
+parts = [ent("2026-11-16T09:0%d:00.000Z" % i, "assistant", "m", [], o) for i, o in enumerate([3, 700, 700, 20])]
+for e, mid in zip(parts, ["msg_1", "msg_1", "msg_1", "msg_2"]):
+    e["message"]["id"] = mid
+write(sp + "/-w-split/splitspl1111.jsonl", [jl(e) for e in parts])
+has("sessions.sh split message", sess("/w/split")[0], "  out 720  ")
 # A ⟲ row names the session it cleared: the latest-ending one in its dir that ended at or before its start; a session
 # still live then is skipped.
 os.makedirs(sp + "/-w-clr", exist_ok=True)

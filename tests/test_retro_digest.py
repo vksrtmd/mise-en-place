@@ -6,6 +6,7 @@ Usage: tests/test_retro_digest.py [scripts dir]  (default skills/retro/scripts; 
 extracted with `git archive main skills/retro/scripts`, to test it without touching the worktree; a copy
 from before the port holds digest.sh instead of digest.py and runs through that).
 """
+import json
 import os
 import sys
 import tempfile
@@ -721,6 +722,33 @@ has("digest.py pauses", out, "  ⏸ rate_limit @2: You hit your limit · at 01-0
 has("digest.py pauses", out, "  ⏸ rate_limit @3: Server busy · at 01-01 10:10 UTC · paused 10 min")
 # No model spent anything before the first stop: the quota went to other sessions.
 has("digest.py pauses", out, "    out tokens since the start: none")
+
+# The log repeats a message's usage on the line of each of its content blocks: a message counts once, at its last line.
+def part(t, o, mid):
+    e = json.loads(ok(t, o))
+    e["message"]["id"] = mid
+    return jl(e)
+
+
+split = agent_dir("split", {
+    "aaaaaaaa": [user("go", timestamp="2026-01-01T09:00:00.000Z"), part("09:01", 3, "msg_1"), part("09:02", 700, "msg_1"),
+                 part("09:03", 700, "msg_1"), part("09:04", 20, "msg_2"), stop("10:00"),
+                 user("back", timestamp="2026-01-01T10:20:00.000Z")],
+    "bbbbbbbb": [user("go too"), ok("09:05", 400), ok("09:06", 400)],
+})
+out, _ = digest(split, "200")
+sp = sed_range(out, r"^## agent · aaaaaaaa", r"^$")
+has("digest.py split message", sp, "· out tokens 720")
+has("digest.py split message", sp, "    out tokens since the start: opus-5-5 1k")
+# Entries with no message id count one by one.
+has("digest.py no message id", sed_range(out, r"^## agent · bbbbbbbb", r"^$"), "· out tokens 800")
+# A message still running at a pause counts after it: before it, no model spent anything.
+strad = agent_dir("strad", {
+    "aaaaaaaa": [user("go", timestamp="2026-01-01T09:00:00.000Z"), stop("10:00"), user("back", timestamp="2026-01-01T10:20:00.000Z")],
+    "bbbbbbbb": [part("09:59", 50, "msg_3"), part("10:01", 50, "msg_3")],
+})
+out, _ = digest(strad, "200")
+has("digest.py message across a pause", out, "    out tokens since the start: none")
 
 # An AskUserQuestion call shows each question and its option labels, cut to the width like other calls.
 ask = {"questions": [{"question": "How should Cargo builds be limited?", "header": "Cargo", "multiSelect": False,
