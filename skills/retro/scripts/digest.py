@@ -148,7 +148,8 @@ READER_WORD = rx(r"^(?:cd|echo|printf|ls|wc|sort|uniq|cut|tr|cat|head|tail|sed|n
                  r"|done|fi|git (?:show|diff|log|grep))(?:\s|$|\))|^\[\[?\s|^(?:do|then|else)?[\s)]*$")
 ASSIGNMENT_ONLY = rx(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|\S*)\s*)+$")
 # Built-in commands that set the harness up: typed before the ask, never the ask.
-SETUP_COMMAND = rx(r"<command-name>/(?:add-dir|clear|compact|config|effort|fast|model|output-style|permissions|rename)</command-name>")
+SETUP_COMMAND = rx(r"^\s*(?:<command-message>[^<]*</command-message>\s*)?<command-name>/(?:add-dir|clear|compact|config|effort"
+                   r"|fast|login|mcp|model|output-style|permissions|plugin|rename|resume|theme)</command-name>")
 DIFF_HEAD = rx(r"^diff --git ")
 DIFF_FILE = rx(r"^(?:diff --git|index |--- |\+\+\+ |new file|deleted file|similarity|rename|old mode|new mode"
                r"|Binary files)")

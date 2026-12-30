@@ -264,13 +264,18 @@ out, _ = digest(tmp + "/slash-args.jsonl", "200")
 has("digest.py slash prompt with arguments", out, "  prompt: <command-name>/doctor</command-name>")
 has("digest.py slash prompt with arguments", out, "  @2 ??:??: yes")
 # A command that only sets the harness up is no prompt, arguments or not.
-for name, args in (("model", "opus"), ("compact", "keep the plan")):
+for name, args in (("model", "opus"), ("compact", "keep the plan"), ("plugin", "install x@y")):
     write(tmp + "/slash-setup.jsonl", [
         user("<command-name>/%s</command-name>\n<command-message>%s</command-message>\n<command-args>%s</command-args>" % (name, name, args)),
         user("Fix the flaky login test."),
     ])
     out, _ = digest(tmp + "/slash-setup.jsonl", "200")
     has("digest.py slash prompt after /" + name, out, "  prompt: Fix the flaky login test.")
+write(tmp + "/slash-quoted.jsonl", [
+    user("Why does the digest show <command-name>/clear</command-name> as the prompt?"), user("thanks"),
+])
+out, _ = digest(tmp + "/slash-quoted.jsonl", "200")
+has("digest.py prompt quoting a setup command", out, "  prompt: Why does the digest")
 write(tmp + "/slash.jsonl", [
     user("<command-name>/discuss</command-name>\n<command-message>discuss</command-message>\n<command-args></command-args>"),
     user("Settle the plan for caching."),
