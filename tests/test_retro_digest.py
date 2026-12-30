@@ -202,6 +202,7 @@ write(tmp + "/past.jsonl", [
 pm, _ = digest(tmp + "/past.jsonl", "200")
 has("digest.py past session", pm, "  prompt: Plan the migration.")
 has("digest.py past session", pm, "  -- user turns")
+has("digest.py past session", pm, "  @3 09:07: Plan the migration.")
 has("digest.py past session", pm, "  @13 09:42: Now do the second part.")
 has("digest.py past session", pm, "  @6 ??:??: <command-name>/retro</command-name>")
 has("digest.py past session", pm, "  @7 ??:??: Keep this.")
@@ -254,8 +255,7 @@ has("digest.py hedges", hd, "agent · 5 brief: Skip check.sh: the orchestrator r
 has("digest.py hedges", hd, "agent · 5: I didn't run check.sh.")
 lacks("digest.py hedges", hd, "could not reach")
 lacks("digest.py hedges", hd, "agent · 4 brief")
-# The prompt line skips a slash command without arguments, which still prints under user turns; one with arguments is
-# the prompt, not the "yes" after it.
+# The first turn is the prompt, a slash command included, with or without arguments; every turn prints under user turns.
 write(tmp + "/slash-args.jsonl", [
     user("<command-name>/doctor</command-name>\n<command-message>doctor</command-message>\n<command-args>prompt-audit</command-args>"),
     user("yes"),
@@ -264,7 +264,7 @@ out, _ = digest(tmp + "/slash-args.jsonl", "200")
 has("digest.py slash prompt with arguments", out, "  prompt: <command-name>/doctor</command-name>")
 has("digest.py slash prompt with arguments", out, "  @2 ??:??: yes")
 # A command that only sets the harness up is no prompt, arguments or not.
-for name, args in (("model", "opus"), ("compact", "keep the plan"), ("plugin", "install x@y")):
+for name, args in (("model", "opus"), ("compact", "keep the plan"), ("plugin", "install x@y"), ("context", ""), ("status", "")):
     write(tmp + "/slash-setup.jsonl", [
         user("<command-name>/%s</command-name>\n<command-message>%s</command-message>\n<command-args>%s</command-args>" % (name, name, args)),
         user("Fix the flaky login test."),
@@ -281,9 +281,59 @@ write(tmp + "/slash.jsonl", [
     user("Settle the plan for caching."),
 ])
 out, _ = digest(tmp + "/slash.jsonl", "200")
-has("digest.py slash prompt", out, "  prompt: Settle the plan for caching.")
+has("digest.py slash prompt", out, "  prompt: <command-name>/discuss</command-name>")
 has("digest.py slash prompt", out, "  @1 ??:??: <command-name>/discuss</command-name>")
-lacks("digest.py slash prompt", out, "  prompt: <command-name>")
+has("digest.py slash prompt", out, "  @2 ??:??: Settle the plan for caching.")
+# An approval stays a turn, whatever came before it; the summary a compaction writes is no turn.
+write(tmp + "/approve.jsonl", [
+    user("<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"),
+    user("<command-message>audit-repo</command-message>\n<command-name>/audit-repo</command-name>"),
+    user("This session is being continued from a previous conversation.", isCompactSummary=True),
+    user("yes"),
+])
+out, _ = digest(tmp + "/approve.jsonl", "200")
+has("digest.py approval", out, "  prompt: <command-message>audit-repo</command-message>")
+has("digest.py approval", out, "  @1 ??:??: <command-name>/clear</command-name>")
+has("digest.py approval", out, "  @4 ??:??: yes")
+lacks("digest.py approval", out, "being continued")
+# An answer given in a question dialog is a turn, a line per question, the answer first so the width can't cut it; a
+# dialog the user declined holds no answer.
+write(tmp + "/dialog.jsonl", [
+    user("Clean up."),
+    user([{"type": "tool_result", "tool_use_id": "q1", "content": "Your questions have been answered: ..."}],
+         timestamp="2026-01-01T09:30:00.000Z", toolUseResult={
+             "questions": [], "answers": {"Push to main " + "now " * 60 + "?": "Yes, push", "Which\nparts?": "a, b"},
+             "annotations": {"Which\nparts?": {"notes": "skip c"}}}),
+    user([{"type": "tool_result", "tool_use_id": "q2", "is_error": True, "content": "declined"}], toolUseResult="Error: declined"),
+    user([{"type": "tool_result", "tool_use_id": "q3", "content": "x"}], toolUseResult={"answers": {"another tool's": "field"}}),
+])
+out, _ = digest(tmp + "/dialog.jsonl", "60")
+has("digest.py dialog answer", out, "  prompt: Clean up.")
+has("digest.py dialog answer", out, "  @2 09:30: answered Yes, push · Push to main now")
+has("digest.py dialog answer", out, '  @2 09:30: answered a, b (skip c) · Which parts?')
+check(out.count(": answered ") == 2, "digest.py dialog answer: want 2 answers, got: " + out)
+# A reply typed instead of picking an option, a note with no pick, and a dialog that closed itself while the user was
+# away, which is no approval. A dialog turn is no prompt while a typed one exists.
+QS = [{"question": "Push?"}, {"question": "Merge?"}]
+
+
+def dialog(**result):
+    return user([{"type": "tool_result", "tool_use_id": "q", "content": "x"}], toolUseResult=dict({"questions": QS}, **result))
+
+
+write(tmp + "/dialog2.jsonl", [
+    dialog(answers={"Push?": "Yes"}, response="but do not merge"),
+    dialog(answers={}, response="No, delete it."),
+    dialog(answers={"Push?": "Yes"}, annotations={"Merge?": {"notes": "wait for CI"}, "Push?": {"preview": "p"}}),
+    dialog(answers={"Push?": "Yes"}, afkTimeoutMs=60000),
+    user("Go on."),
+])
+out, _ = digest(tmp + "/dialog2.jsonl", "200")
+check(sed_range(out, r"^  prompt:", r"^  -- friction").split("\n")[:-1] == [
+    "  prompt: Go on.", "  -- user turns", "  @1 ??:??: answered but do not merge · Push? Merge?",
+    "  @1 ??:??: answered Yes · Push?", "  @2 ??:??: answered No, delete it. · Push? Merge?",
+    "  @3 ??:??: answered Yes · Push?", "  @3 ??:??: answered (wait for CI) · Merge?",
+    "  @4 ??:??: timed out unanswered, with Yes selected · Push?", "  @5 ??:??: Go on."], "digest.py dialog replies: got " + out)
 # ⌛ lines: a call that sat over 5 min before the next entry, and a Bash moved to the background after its timeout; not a
 # gap an API-error pause covers, nor a background run the agent asked for.
 write(tmp + "/wait.jsonl", [
@@ -413,6 +463,37 @@ lacks("digest.py --text", out, "npm test")
 out, _ = digest("--text", tmp + "/txt.jsonl", "10")
 has("digest.py --text width", out, "@7 I will run")
 lacks("digest.py --text width", out, "the tests")
+# --entry prints the entries at the given lines whole, in the order given: line breaks kept, nothing cut.
+write(tmp + "/entry.jsonl", [
+    user("Go.\n\n  Indented <system-reminder>kept</system-reminder>"),
+    jl({"type": "assistant", "message": {"content": [
+        {"type": "text", "text": "# Report\n\n" + "x" * 5000 + "\nend"},
+        {"type": "tool_use", "id": "e1", "name": "Bash", "input": {"command": "a\nb", "timeout": 5}}]}}),
+    res("e1", True, [{"type": "text", "text": "line 1\n  line 2"}]),
+    "",
+    jl({"type": "system", "subtype": "compact_boundary"}),
+    jl({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "stop\nit", "origin": {"kind": "human"}}}),
+])
+out, st = digest("--entry", tmp + "/entry.jsonl", "3", "2")
+check((out, st) == ("@3 user\nresult (error): line 1\n  line 2\n\n@2 assistant\n# Report\n\n" + "x" * 5000
+                    + "\nend\nBash:\ncommand: a\nb\ntimeout: 5", 0), "digest.py --entry: got %d, %r" % (st, out[:200]))
+out, _ = digest("--entry", tmp + "/entry.jsonl", "1", "5", "6")
+check(out == "@1 user\nGo.\n\n  Indented <system-reminder>kept</system-reminder>\n\n@5 system\n"
+      '{"type":"system","subtype":"compact_boundary"}\n\n@6 attachment\nstop\nit', "digest.py --entry kinds: got %r" % out)
+# A subagent's report queued mid-turn, thinking, and result parts that are no text.
+write(tmp + "/entry2.jsonl", [
+    jl({"type": "attachment", "attachment": {"type": "queued_command", "prompt": "report\n1. a", "origin": {"kind": "peer"}}}),
+    jl({"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": "hm\nso", "signature": "zz"}]}}),
+    res("e2", False, [{"type": "tool_reference", "tool_name": "Monitor"}, {"type": "text", "text": "ok"},
+                      {"type": "image", "source": {"data": "AAAA"}}]),
+])
+out, _ = digest("--entry", tmp + "/entry2.jsonl", "1", "2", "3")
+check(out == "@1 attachment\nreport\n1. a\n\n@2 assistant\nthinking: hm\nso\n\n@3 user\nresult: "
+      '{"type":"tool_reference","tool_name":"Monitor"}\nok\n[image block]', "digest.py --entry parts: got %r" % out)
+for args, want, text in ((["1", "x"], 1, "line must be a number"), ([], 1, "usage"), (["9"], 2, "no entry at line 9"),
+                         (["4"], 2, "no entry at line 4"), (["0"], 2, "no entry at line 0")):
+    out, st = digest("--entry", tmp + "/entry.jsonl", *args)
+    check(st == want and text in out, "digest.py --entry %s: got %d, %r" % (args, st, out))
 out, st = digest("-h")
 check(not st, "digest.py -h: exited %d" % st)
 has("digest.py -h", out, "Symbols:")
