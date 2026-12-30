@@ -191,6 +191,7 @@ LITERAL = r"""for n in 9 10; do git -C repo branch -D research/$n; done
 git -C repo branch -D "research/$n"
 git -C repo branch -D research/`echo x`
 git -C repo branch -D $(echo local)
+git -C repo branch -q\t-D $x
 """
 
 # The block reason when the hook can't tell the directory, whatever other lines hold.
@@ -199,6 +200,8 @@ R=repo; cd $R || exit 1\ngit branch -D squashed\nB=x; git branch --list $B
 cd "repo" && git branch -D squashed
 git -C $R branch -D squashed
 git -C "repo" branch -D squashed
+git -C "repo" --no-pager branch -D squashed
+git -C "repo" -c core.pager=cat branch -D squashed
 """
 
 # A literal branch name keeps the unmerged reason when a $ or backtick sits in heredoc text or on another line.
@@ -312,6 +315,7 @@ def main():
         for cmd in LITERAL.split("\n"):
             if not cmd:
                 continue
+            cmd = cmd.replace("\\t", "\t")
             if "literally" not in hook_run(hook, cmd, cwd=tmp)[2]:
                 report("%s: '%s' blocks without the pass-literally reason" % (hook, cmd))
 

@@ -40,7 +40,7 @@ Symbols:
     `⏸ <error> ×N @a,@b,...: <text> · at ... · paused M min (...)`, paused from the first stop to the last one's end.
   ⌛ a call that sat over 5 min before the next entry (no ⏸ in the gap), `N min after`, a Bash the harness moved to
     the background after its timeout, `moved to background`, or an API request that hung over 5 min, `N min without a
-    reply`, ending `, then retried` when another request followed instead of a reply.
+    reply`, ending `, then retried` or `, then an API error` when that followed instead of a reply.
   @line a line in the transcript; --around takes one (a group's first).
   ! an error result (a nonzero exit, a tool error).  ? a friction line in a result that exited 0 (a piped test run,
     or quoted text: judge it from the line shown; the +, - and space lines and the `@@` lines of a `diff --git` hunk,
@@ -147,6 +147,8 @@ SEGMENT_HEAD = rx(r"^[\s(]*(?:(?:do|if|then|else|elif)\s+)?")
 READER_WORD = rx(r"^(?:cd|echo|printf|ls|wc|sort|uniq|cut|tr|cat|head|tail|sed|nl|less|bat|grep|rg|jq|true|test|for"
                  r"|done|fi|git (?:show|diff|log|grep))(?:\s|$|\))|^\[\[?\s|^(?:do|then|else)?[\s)]*$")
 ASSIGNMENT_ONLY = rx(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|\S*)\s*)+$")
+# Built-in commands that set the harness up: typed before the ask, never the ask.
+SETUP_COMMAND = rx(r"<command-name>/(?:add-dir|clear|compact|config|effort|fast|model|output-style|permissions|rename)</command-name>")
 DIFF_HEAD = rx(r"^diff --git ")
 DIFF_FILE = rx(r"^(?:diff --git|index |--- |\+\+\+ |new file|deleted file|similarity|rename|old mode|new mode"
                r"|Binary files)")
@@ -469,9 +471,10 @@ def waits(entries, w):
     for (l, e), (_, after) in zip(turns, turns[1:]):
         if is_type(e, "api-request") and after["type"] in ("api-request", "assistant"):
             t0, t1 = ts(e["timestamp"]), ts(after["timestamp"])
-            if t1 - t0 > 300 and all(s["t"] < t0 or s["t"] > t1 for s in stopped):
-                found.append((l, "  ⌛ @%d: %d min without a reply%s" % (
-                    l, (t1 - t0) // 60, ", then retried" if is_type(after, "api-request") else "")))
+            if t1 - t0 > 300:
+                end = ", then retried" if is_type(after, "api-request") else \
+                    ", then an API error" if after.get("isApiErrorMessage") is True else ""
+                found.append((l, "  ⌛ @%d: %d min without a reply%s" % (l, (t1 - t0) // 60, end)))
     return [s for _, s in sorted(found, key=lambda p: p[0])]
 
 
@@ -845,7 +848,8 @@ def main_prompt_and_turns(entries, w):
     turns = human_turns(entries)
     if not turns:
         return []
-    p = next((t for t in turns if NON_SPACE.search(SLASH_TAGS.sub("", t["x"]))), turns[0])
+    p = next((t for t in turns if NON_SPACE.search(SLASH_TAGS.sub("", t["x"]))
+              and not SETUP_COMMAND.search(t["x"])), turns[0])
     out = ["  prompt: " + squash(p["x"])[:w], "  -- user turns"]
     out += ["  @%d %s: %s" % (t["l"], t["t"], squash(t["x"])[:w]) for t in turns if t["l"] != p["l"]]
     return out

@@ -263,6 +263,14 @@ write(tmp + "/slash-args.jsonl", [
 out, _ = digest(tmp + "/slash-args.jsonl", "200")
 has("digest.py slash prompt with arguments", out, "  prompt: <command-name>/doctor</command-name>")
 has("digest.py slash prompt with arguments", out, "  @2 ??:??: yes")
+# A command that only sets the harness up is no prompt, arguments or not.
+for name, args in (("model", "opus"), ("compact", "keep the plan")):
+    write(tmp + "/slash-setup.jsonl", [
+        user("<command-name>/%s</command-name>\n<command-message>%s</command-message>\n<command-args>%s</command-args>" % (name, name, args)),
+        user("Fix the flaky login test."),
+    ])
+    out, _ = digest(tmp + "/slash-setup.jsonl", "200")
+    has("digest.py slash prompt after /" + name, out, "  prompt: Fix the flaky login test.")
 write(tmp + "/slash.jsonl", [
     user("<command-name>/discuss</command-name>\n<command-message>discuss</command-message>\n<command-args></command-args>"),
     user("Settle the plan for caching."),
@@ -351,7 +359,8 @@ write(tmp + "/stall.jsonl", [
 out, _ = digest(tmp + "/stall.jsonl", "200")
 has("digest.py stall until a retry", out, "  ⌛ @2: 65 min without a reply, then retried")
 has("digest.py stall until the reply", out, "  ⌛ @4: 7 min without a reply")
-check(out.count("without a reply") == 2, "digest.py stall: want 2 lines, got: " + out)
+has("digest.py stall until an API error", out, "  ⌛ @12: 18 min without a reply, then an API error")
+check(out.count("without a reply") == 3, "digest.py stall: want 3 lines, got: " + out)
 # --text prints the assistant's prose; --around leaves out entries that only carry harness context and takes a width.
 write(tmp + "/txt.jsonl", [
     user("Hello there"),

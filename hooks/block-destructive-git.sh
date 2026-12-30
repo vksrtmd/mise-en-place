@@ -73,8 +73,8 @@ at() {
 # there as one commit (a squash merge). Returns 2 when it can't tell which directory git runs in.
 lossless() {
   local d=$dir t tip def mb id skip=0 n=0 names=() tips=()
-  # The quote stripping emptied a quoted -C path, which leaves "-C" last.
-  if [[ ${1%% branch *} == *" -C" ]]; then d=
+  # The quote stripping emptied a quoted -C path, which leaves "-C" last or before the next option.
+  if [[ ${1%% branch *} =~ \ -C(\ -|$) ]]; then d=
   elif [[ ${1%% branch *} =~ \ -C\ ([^\ ]+) ]]; then d=$(at "${BASH_REMATCH[1]}"); fi
   [[ -n $d ]] || return 2
   for t in ${1#* branch }; do
@@ -152,7 +152,7 @@ while IFS= read -r seg; do
             block "git branch -D" "runs where the hook can't tell which directory it is in, so it can't check the branch. Give 'cd' or 'git -C' a literal, unquoted path"
           # The quote stripping and the split on ` and ( above lose the expansion; $unquoted keeps it.
           # Only a branch command that deletes counts, with the expansion on either side of its flag.
-          sep=$'[^;&|\n]*' del=' (-[[:alpha:]]*[dD]|--delete)'
+          sep=$'[^;&|\n]*' del='[[:blank:]](-[[:alpha:]]*[dD]|--delete)'
           re=" branch($sep$del$sep[\$\`]|$sep[\$\`]$sep$del)"
           [[ $unquoted =~ $re ]] &&
             block "git branch -D" "names a branch through \$ or a backtick, which the hook can't expand to check. Pass branch names literally"
