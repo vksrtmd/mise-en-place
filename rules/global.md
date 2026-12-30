@@ -12,11 +12,11 @@ Do each branch in its own worktree under `.claude/worktrees/`, inside the repo. 
 
 ## Subagents
 
-Hand each independent finding or fix, a review's findings included, to a Sonnet subagent (`model: "sonnet"`). Items that touch the same file (tickets in a batch, tracks in a build, findings in a review) go to one agent or run one after another. An agent that edits files gets its own scratch branch and worktree; a read-only investigator runs in your checkout. Keep the orchestrator for briefing, review and integration. A fix you can make in a call or two stays inline, and so do edits to skill, doc or rule prose whose wording you settled with the user in this session.
+Hand work to a Sonnet subagent (`model: "sonnet"`) when it is independent and big enough to repay the agent's start-up reading: a wide multi-file investigation, a fix that needs its own exploration and test runs. Do the rest yourself, a review's small findings included. Items that touch the same file (tickets in a batch, tracks in a build, findings in a review) go to one agent or run one after another. An agent that edits files gets its own scratch branch and worktree; a read-only investigator runs in your checkout. Brief an agent fully the first time, and build on its report without redoing its work. Edits to skill, doc or rule prose whose wording you settled with the user in this session stay inline.
 
 Before writing a brief, launching an agent, or integrating a scratch branch (its first `git rebase <your branch>`), read `~/.claude/docs/subagents.md`.
 
-Before you build a feature or fix a bug, read `~/.claude/docs/track-builds.md`. Once the design is settled (for a bug, once a red command reproduces it), hand the TDD loop to Sonnet agents: one per independent track (backend and viewer, say), and one for a build that doesn't split.
+Before you build a feature or fix a bug, read `~/.claude/docs/track-builds.md`. Once the design is settled (for a bug, once a red command reproduces it), run the TDD loop yourself; when the build splits into independent, sizeable tracks (backend and viewer, say), hand each track to its own Sonnet agent.
 
 ## Long runs
 

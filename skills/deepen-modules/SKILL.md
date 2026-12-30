@@ -69,7 +69,7 @@ Write the candidates in your reply, one block per candidate, most promising firs
 - **Files**: the paths, as code.
 - **Problem**: one sentence. What hurts.
 - **Solution**: one sentence. What changes.
-- **Wins**: one bullet per gain, six words or fewer, in the Vocabulary's terms ("locality: bugs concentrate in one module", "leverage: one interface, N call sites").
+- **Wins**: one short bullet per gain, in the Vocabulary's terms ("locality: bugs concentrate in one module", "leverage: one interface, N call sites").
 
 Add a small before/after diagram in a code block where the shape change needs a picture. End with the **top recommendation**: which candidate first, and why, in one sentence.
 
