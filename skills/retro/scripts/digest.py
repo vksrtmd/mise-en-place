@@ -354,17 +354,26 @@ def stops(entries):
     return out
 
 
+def with_tokens(entries):
+    """Each assistant entry with the output tokens to count for it. The log holds a line per content block, each with
+    its message's usage so far, so a message's tokens go to its last line and its other lines get 0. An entry with no
+    message id counts by itself."""
+    said = [(i, e, get(e, "message", "id")) for i, e in enumerate(entries) if is_type(e, "assistant")]
+    last = {key_of(mid): i for i, _, mid in said}
+    return [(e, (first_truthy(get(e, "message", "usage", "output_tokens")) or 0)
+             if mid is None or last[key_of(mid)] == i else 0) for i, e, mid in said]
+
+
 def alive_of(all_entries):
     """Every successful assistant entry's time t, model m and output tokens o, across the whole session: the limit
     lifted by the first reply anywhere, not just the first in this transcript."""
     out = []
-    for e in all_entries:
-        if is_type(e, "assistant") and truthy(e.get("timestamp")) and e.get("isApiErrorMessage") is not True:
-            model = first_truthy(get(e, "message", "model")) or "?"
-            if isinstance(model, str) and model.startswith("claude-"):
-                model = model[len("claude-"):]
-            out.append({"t": ts(e["timestamp"]), "m": tostring(model),
-                        "o": first_truthy(get(e, "message", "usage", "output_tokens")) or 0})
+    for e, tokens in with_tokens([e for e in all_entries if is_type(e, "assistant") and truthy(e.get("timestamp"))
+                                  and e.get("isApiErrorMessage") is not True]):
+        model = first_truthy(get(e, "message", "model")) or "?"
+        if isinstance(model, str) and model.startswith("claude-"):
+            model = model[len("claude-"):]
+        out.append({"t": ts(e["timestamp"]), "m": tostring(model), "o": tokens})
     return out
 
 
@@ -482,7 +491,7 @@ def waits(entries, w):
 # --- Per-transcript sections
 
 def output_tokens(entries):
-    return sum(first_truthy(get(e, "message", "usage", "output_tokens")) or 0 for e in entries if is_type(e, "assistant"))
+    return sum(tokens for _, tokens in with_tokens(entries))
 
 
 PERSISTED = re.compile(r"\A<persisted-output>\s*Output too large \(([0-9.]+) ?([KMG]?B)\)")
