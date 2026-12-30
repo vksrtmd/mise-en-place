@@ -7,9 +7,6 @@
       }
     }
   },
-  "enabledPlugins": {
-    "hookify@claude-plugins-official": true
-  },
   "outputStyle": "terse",
   "model": "opus",
   "hooks": {
@@ -32,5 +29,9 @@
   "statusLine": {
     "type": "command",
     "command": "~/.claude/hooks/statusline.sh"
+  },
+  "autoMemoryEnabled": false,
+  "permissions": {
+    "defaultMode": "auto"
   }
 }
