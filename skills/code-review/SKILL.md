@@ -9,7 +9,9 @@ Review a change along separate axes, each in its own **fresh sub-agent** (never 
 
 Review what the user names: a fixed point (SHA, branch, tag, `main`, `HEAD~5`), a PR, files, or uncommitted work. A PR: `gh pr diff <n>` and `gh pr view <n> --json commits`. Files: `git diff HEAD -- <files>`. Named nothing: the uncommitted changes (`git diff HEAD` plus untracked files); none, then the branch since its merge-base with the default branch; on the default branch, the last commit.
 
-For a fixed point the diff is `git diff <fixed-point>...HEAD` (three-dot: against the merge-base) and the commits are `git log <fixed-point>..HEAD --oneline`. Confirm the ref resolves (`git rev-parse`) and the diff is non-empty, so a bad target fails here, not inside the sub-agents. Write the diff to one new file under `/tmp`, untracked files included, for the sub-agents to Read: the harness saves a big Bash result to a file, so a diff printed there is read twice. The step is done when you hold one diff command, the path of its non-empty diff file, its commit list (empty for uncommitted work), and a one-line statement of what you chose and why.
+For a fixed point the diff is `git diff <fixed-point>...HEAD` (three-dot: against the merge-base) and the commits are `git log <fixed-point>..HEAD --oneline`. Confirm the ref resolves (`git rev-parse`) and the diff is non-empty, so a bad target fails here, not inside the sub-agents.
+
+For every target, redirect the diff straight into one new file under `/tmp`, untracked files included, for the sub-agents to Read: a big diff printed through Bash is saved to a file and then read a second time. The step is done when you hold one diff command, the path of its non-empty diff file, its commit list (empty for uncommitted work), and a one-line statement of what you chose and why.
 
 ## 2. Find the spec
 
@@ -28,7 +30,7 @@ Then write the **settled list**: the spec's settled decisions and out-of-scope l
 
 When the diff changes fewer than about 50 lines (`git diff --shortstat`), run Correctness alone, with the documented standards and the spec added to its prompt, plus Security when the diff touches a trust boundary.
 
-Issue every call in one batch, then wait for every report before step 4. Each prompt carries the diff command, the diff file's path with: "This file holds the command's whole output: open it with the Read tool, paging with offset/limit.", the commit list, the absolute path of [`findings.md`](findings.md) with: "Read it first; report every finding in its format.", and the settled list, when not empty, with: "A finding that contradicts one of these is a note, not a finding."
+Issue every call in one batch, then wait for every report before step 4. Each prompt carries the diff command, the diff file's path with: "This file holds the whole diff under review, untracked files included: get the diff from it with the Read tool, paging with offset/limit.", the commit list, the absolute path of [`findings.md`](findings.md) with: "Read it first; report every finding in its format.", and the settled list, when not empty, with: "A finding that contradicts one of these is a note, not a finding."
 
 - **Correctness**, always, on the session's model: the axis that catches what the others miss. Add the paths of [`correctness.md`](correctness.md) and [`standards.md`](standards.md). Brief: "Review exactly this diff through the lens in correctness.md. When the report runs long, cut Nice to have first, then Should fix."
 - **Standards**, when the repo has files documenting how code is written (`CONTRIBUTING.md`, a style section in `AGENTS.md`/`CLAUDE.md`, a rules file such as `.claude/rules/*.md`, or a docs page), `model: "sonnet"`. Add their paths. Brief: "Report every place the diff breaks a documented standard: cite file and rule, mark it hard or a judgement call, quote the hunk. Skip anything tooling already enforces."
