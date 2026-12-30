@@ -66,7 +66,7 @@ Done when every changed behaviour has a before/after pair, or a line naming what
 
 ## Linked issue
 
-When the branch name starts with `<n>-`, end the body with `Closes #<n>`, below `</details>` and above any attribution line. Add `Closes #<m>` for each other issue the PR finishes; write `Part of #<m>` for one it only advances.
+When the branch name starts with `<n>-`, end the body with `Closes #<n>`, or `Part of #<n>` when that issue stays open after the merge, below `</details>` and above any attribution line. Add `Closes #<m>` for each other issue the PR finishes; write `Part of #<m>` for one it only advances.
 
 ## After pushing
 

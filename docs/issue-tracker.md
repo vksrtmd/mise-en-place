@@ -4,7 +4,7 @@ Every repo tracks issues and specs as GitHub issues in its own GitHub repo, thro
 
 ## Conventions
 
-- **Create an issue** (what a skill means by "publish to the issue tracker"): `gh issue create --title "..." --body "..."` (heredoc for multi-line bodies).
+- **Create an issue** (what a skill means by "publish to the issue tracker"): `gh issue create --title "..." --body "..."` (heredoc for multi-line bodies). File issues only into the repo you are working in. In a fork `gh` can default to the upstream parent, so before the first `gh issue create` of a session, from inside the clone, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
 - **Read an issue** (what a skill means by "fetch the relevant ticket"): `gh issue view <number> --json number,title,body,labels,comments`, one number per call. Read comments through `--json`: off a TTY, `--comments` prints only comments, so nothing when there are none.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with `--label` and `--state` filters.
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
@@ -28,9 +28,7 @@ Every repo tracks issues and specs as GitHub issues in its own GitHub repo, thro
     2. `git merge origin/main` for what landed after the squash, then `git push`.
     3. `gh pr edit <n> --base main`, and check `mergeable` again.
 
-Infer the repo from `git remote -v`; `gh` does this inside a clone, so keep the shell there and give body files by absolute path (`--body-file /tmp/tickets/1.md`). Outside a clone `gh` fails with `fatal: not a git repository`; when you must run there, pass `-R <owner/repo>` to each `gh` call and the full `repos/<owner>/<repo>` path to `gh api`, using the repo you confirmed below.
-
-File issues only into the repo you are working in. In a fork `gh` can default to the upstream parent, so before the first `gh issue create` of a session, from inside the clone, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
+Infer the repo from `git remote -v`; `gh` does this inside a clone, so keep the shell there and give body files by absolute path (`--body-file /tmp/tickets/1.md`). Outside a clone `gh` fails with `fatal: not a git repository`; when you must run there, pass `-R <owner/repo>` to each `gh` call and the full `repos/<owner>/<repo>` path to `gh api`, using the repo you confirmed under **Create an issue**.
 
 Before rerunning a batch of `gh issue create` calls that failed partway, run `gh issue list --state all --limit 1000 --json number,title` (it returns 30 by default) and create only the titles it lacks: a blind rerun files duplicates.
 

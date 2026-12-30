@@ -38,8 +38,9 @@ Symbols:
     model spent any: the quota went to other sessions. Back-to-back stops
     of one transcript with the same message text and no successful reply of it between print as one line,
     `⏸ <error> ×N @a,@b,...: <text> · at ... · paused M min (...)`, paused from the first stop to the last one's end.
-  ⌛ a call that sat over 5 min before the next entry (no ⏸ in the gap), `N min after`, or a Bash the harness moved to
-    the background after its timeout, `moved to background`.
+  ⌛ a call that sat over 5 min before the next entry (no ⏸ in the gap), `N min after`, a Bash the harness moved to
+    the background after its timeout, `moved to background`, or an API request that hung over 5 min, `N min without a
+    reply`, ending `, then retried` or `, then an API error` when that followed instead of a reply.
   @line a line in the transcript; --around takes one (a group's first).
   ! an error result (a nonzero exit, a tool error).  ? a friction line in a result that exited 0 (a piped test run,
     or quoted text: judge it from the line shown; the +, - and space lines and the `@@` lines of a `diff --git` hunk,
@@ -146,6 +147,9 @@ SEGMENT_HEAD = rx(r"^[\s(]*(?:(?:do|if|then|else|elif)\s+)?")
 READER_WORD = rx(r"^(?:cd|echo|printf|ls|wc|sort|uniq|cut|tr|cat|head|tail|sed|nl|less|bat|grep|rg|jq|true|test|for"
                  r"|done|fi|git (?:show|diff|log|grep))(?:\s|$|\))|^\[\[?\s|^(?:do|then|else)?[\s)]*$")
 ASSIGNMENT_ONLY = rx(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|\S*)\s*)+$")
+# Built-in commands that set the harness up: typed before the ask, never the ask.
+SETUP_COMMAND = rx(r"^\s*(?:<command-message>[^<]*</command-message>\s*)?<command-name>/(?:add-dir|clear|compact|config|effort"
+                   r"|fast|login|mcp|model|output-style|permissions|plugin|rename|resume|theme)</command-name>")
 DIFF_HEAD = rx(r"^diff --git ")
 DIFF_FILE = rx(r"^(?:diff --git|index |--- |\+\+\+ |new file|deleted file|similarity|rename|old mode|new mode"
                r"|Binary files)")
@@ -158,7 +162,8 @@ PASSED_NAME = rx(r"^\s*(?:✔|ok [0-9]+ -|--- PASS:)\s*(?P<n>.+?)(?:\s+\([0-9.]+
 BACKGROUNDED = rx(r"^\s*Command\b.*(?:moved to (?:the )?background|automatically backgrounded|backgrounded after)", re.I)
 BRIEF_LIMIT = rx(r"^(?:skip|leave)\b|\b(?:do(?:n.t| not)|never|only|without|no need)\b", re.I)
 NOT_HUMAN = rx(r"^\s*(?:<(?:local-command-(?:caveat|stdout|stderr)|task-notification)>|Another Claude session sent a message)")
-SLASH_TAGS = rx(r"<command-(?:name|message|args)>[\s\S]*?</command-(?:name|message|args)>")
+# What a slash command without arguments leaves nothing of.
+SLASH_TAGS = rx(r"<command-(name|message)>[\s\S]*?</command-\1>|</?command-args>")
 HARNESS_TEXT = rx(r"^\s*(?:<system-reminder>[\s\S]*</system-reminder>\s*$|# Environment update)")
 HEADING = rx(r"^\s*(?:#|\*\*)")
 NON_SPACE = rx(r"\S")
@@ -244,11 +249,13 @@ def parse_line(line, path, n):
 
 
 def read_entries(path):
-    """The parsed JSON value of each non-blank line, in order. An entry's number is its index + 1."""
+    """The parsed JSON value of each non-blank line, in order. An entry's number is its index + 1, so an
+    api-request-blob, which repeats messages the log already holds, leaves a None."""
     out = []
     for n, line in enumerate(read_lines(path), 1):
         if line.strip():
-            out.append(parse_line(line, path, n))
+            e = parse_line(line, path, n)
+            out.append(None if is_type(e, "api-request-blob") else e)
     return out
 
 
@@ -412,9 +419,9 @@ def pauses(entries, alive, w):
 
 
 def waits(entries, w):
-    """A call that sat over 5 min before the transcript's next entry (unless an API-error stop falls in the gap), and
-    a Bash the harness moved to the background after its timeout (not one the agent asked to run there). Each is
-    listed on its call's line. shortcut: the harness's real wording for the move is unknown, so BACKGROUNDED guesses at
+    """A call that sat over 5 min before the transcript's next entry (unless an API-error stop falls in the gap),
+    a Bash the harness moved to the background after its timeout (not one the agent asked to run there), and an API
+    request over 5 min from its reply or retry. Each is listed on its call's or request's line. shortcut: the harness's real wording for the move is unknown, so BACKGROUNDED guesses at
     it and needs a first line opening with "Command", which keeps out quotes (test output, grep hits); pin it to the
     first real result seen."""
     def what(b):
@@ -458,6 +465,17 @@ def waits(entries, w):
                 if BACKGROUNDED.search(first):
                     l, wh = foreground[key_of(b["tool_use_id"])]
                     found.append((l, "  ⌛ @%d: moved to background · %s" % (l, wh)))
+
+    # A user or system entry in between means the request was answered or dropped: the gap is the user's, not the API's.
+    turns = [(i + 1, e) for i, e in enumerate(entries) if truthy(get(e, "timestamp"))
+             and e.get("type") in ("api-request", "assistant", "user", "system")]
+    for (l, e), (_, after) in zip(turns, turns[1:]):
+        if is_type(e, "api-request") and after["type"] in ("api-request", "assistant"):
+            t0, t1 = ts(e["timestamp"]), ts(after["timestamp"])
+            if t1 - t0 > 300:
+                end = ", then retried" if is_type(after, "api-request") else \
+                    ", then an API error" if after.get("isApiErrorMessage") is True else ""
+                found.append((l, "  ⌛ @%d: %d min without a reply%s" % (l, (t1 - t0) // 60, end)))
     return [s for _, s in sorted(found, key=lambda p: p[0])]
 
 
@@ -788,14 +806,26 @@ def prose_hedges(entries):
 
 # --- The human's turns in a log
 
+def queued_text(e):
+    """The text of a message the user typed mid-turn, which the log holds as an attachment; None for other entries."""
+    a = get(e, "attachment")
+    if get(a, "type") != "queued_command" or get(a, "origin", "kind") != "human":
+        return None
+    p = a.get("prompt")
+    return p if isinstance(p, str) else result_text(p, " ")
+
+
 def human_turns(entries):
     """The human's turns, each {l: line, t: time, x: text}: user entries that are not isMeta, whose text (a string, or
     the joined text blocks of an array) is non-blank once the harness-made pieces are dropped: entries opening with a
     local-command or task-notification tag, a message from another session or an agent's hand-back (origin peer, or
     text opening "Another Claude session sent a message"), and <system-reminder> spans. A typed slash command
-    (<command-name>) stays."""
+    (<command-name>) stays. A message the user typed mid-turn counts too."""
     out = []
     for l, e in enumerate(entries, 1):
+        q = queued_text(e)
+        if q is not None and NON_SPACE.search(q):
+            out.append({"l": l, "t": hhmm(e.get("timestamp")), "x": q})
         if not is_type(e, "user") or e.get("isMeta") is True:
             continue
         origin = e.get("origin")
@@ -819,7 +849,8 @@ def main_prompt_and_turns(entries, w):
     turns = human_turns(entries)
     if not turns:
         return []
-    p = next((t for t in turns if NON_SPACE.search(SLASH_TAGS.sub("", t["x"]))), turns[0])
+    p = next((t for t in turns if NON_SPACE.search(SLASH_TAGS.sub("", t["x"]))
+              and not SETUP_COMMAND.search(t["x"])), turns[0])
     out = ["  prompt: " + squash(p["x"])[:w], "  -- user turns"]
     out += ["  @%d %s: %s" % (t["l"], t["t"], squash(t["x"])[:w]) for t in turns if t["l"] != p["l"]]
     return out
@@ -1093,7 +1124,11 @@ def around(path, n, r, w):
         if not line.strip():
             continue
         e = parse_line(line, path, l)
-        if not isinstance(e, dict) or e.get("isMeta") is True or e.get("type") == "attachment" \
+        q = queued_text(e)
+        if q is not None:
+            found.append((l, ["@%d %s" % (l, squash(q)[:w])]))
+            continue
+        if not isinstance(e, dict) or e.get("isMeta") is True or e.get("type") in ("attachment", "api-request-blob") \
                 or not isinstance(e.get("message"), dict):
             continue
         content = e["message"].get("content")

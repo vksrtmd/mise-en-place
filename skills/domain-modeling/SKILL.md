@@ -15,7 +15,7 @@ Layout (single context, or `GLOSSARY-MAP.md` plus per-context `GLOSSARY.md` and 
 
 ### Challenge against the glossary
 
-Check every term against `GLOSSARY.md`: the user's, the ones you write, and those in the docs and ADRs you read or edit. When the user's term conflicts with the glossary, call it out immediately: "Your glossary defines 'cancellation' as X, but you seem to mean Y. Which is it?" Write your own text in the glossary's terms. When an existing doc uses a term the glossary lists under _Avoid_ or defines differently, propose the fix.
+Check every term against `GLOSSARY.md`: the user's, the ones you write, and those in the docs and ADRs you read or edit. When the user's term conflicts with the glossary, call it out immediately: "Your glossary defines 'cancellation' as X, but you seem to mean Y. Which is it?" Write your own text in the glossary's terms: before posting a ticket, comment or resolution, grep the draft for every _Avoid_ term and replace each hit used in that sense. When an existing doc uses a term the glossary lists under _Avoid_ or defines differently, propose the fix.
 
 ### Sharpen fuzzy language
 

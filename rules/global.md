@@ -6,6 +6,8 @@ Name a branch `<issue_number>-<slug>` (`45-snapshots`), or `<slug>` for work wit
 
 When `git remote` prints nothing, skip the fetch and the origin and `gh` checks, and branch from the local default branch. There is no PR to write: report the branch, and merge it only when the user asks, with `git merge --ff-only <branch>` from the main checkout; when it can't fast-forward, rebase the branch onto the default branch in its worktree and rerun the check first.
 
+When the remote has no commits yet, ask the user before pushing the first one: it creates the default branch.
+
 ## Worktrees
 
 Do each branch in its own worktree under `.claude/worktrees/`, inside the repo. Before each `git worktree add` or `git worktree remove`, and after each `gh pr merge` (it triggers a cleanup sweep), read `~/.claude/docs/worktrees.md`.
@@ -22,7 +24,12 @@ Before you build a feature or fix a bug, read `~/.claude/docs/track-builds.md`. 
 
 - CI: before the first `gh` call that reads CI status, read the CI bullet of `~/.claude/docs/issue-tracker.md`, and wait on runs with its polling loop in the background.
 - Waits: in a wait command (a poll, a watch, a sleep loop), keep stderr in its output, so an early exit names its reason.
+- Scripts the user runs: before handing over a script or a workflow's `run:` step, run it here, on stand-in input where the real one is out of reach. A script for the user's machine does everything in one pass: it reports every failure and carries on, prints the measured values beside each verdict, and saves its inputs and output in the repo.
 - Context: suggest `/compact` at the first boundary (a PR opened or merged, a ticket done, a batch integrated) after about 150k tokens, and by 250k at the latest.
+
+## Source files
+
+Create and edit source files with the Write and Edit tools, also where the harness allows a Bash heredoc: they load the `~/.claude/rules/` files whose `paths:` match, and a heredoc doesn't.
 
 ## Memory
 

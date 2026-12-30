@@ -254,9 +254,30 @@ has("digest.py hedges", hd, "agent · 5 brief: Skip check.sh: the orchestrator r
 has("digest.py hedges", hd, "agent · 5: I didn't run check.sh.")
 lacks("digest.py hedges", hd, "could not reach")
 lacks("digest.py hedges", hd, "agent · 4 brief")
-# The prompt line skips a turn that is only a slash-command wrapper; the wrapper still prints under user turns.
+# The prompt line skips a slash command without arguments, which still prints under user turns; one with arguments is
+# the prompt, not the "yes" after it.
+write(tmp + "/slash-args.jsonl", [
+    user("<command-name>/doctor</command-name>\n<command-message>doctor</command-message>\n<command-args>prompt-audit</command-args>"),
+    user("yes"),
+])
+out, _ = digest(tmp + "/slash-args.jsonl", "200")
+has("digest.py slash prompt with arguments", out, "  prompt: <command-name>/doctor</command-name>")
+has("digest.py slash prompt with arguments", out, "  @2 ??:??: yes")
+# A command that only sets the harness up is no prompt, arguments or not.
+for name, args in (("model", "opus"), ("compact", "keep the plan"), ("plugin", "install x@y")):
+    write(tmp + "/slash-setup.jsonl", [
+        user("<command-name>/%s</command-name>\n<command-message>%s</command-message>\n<command-args>%s</command-args>" % (name, name, args)),
+        user("Fix the flaky login test."),
+    ])
+    out, _ = digest(tmp + "/slash-setup.jsonl", "200")
+    has("digest.py slash prompt after /" + name, out, "  prompt: Fix the flaky login test.")
+write(tmp + "/slash-quoted.jsonl", [
+    user("Why does the digest show <command-name>/clear</command-name> as the prompt?"), user("thanks"),
+])
+out, _ = digest(tmp + "/slash-quoted.jsonl", "200")
+has("digest.py prompt quoting a setup command", out, "  prompt: Why does the digest")
 write(tmp + "/slash.jsonl", [
-    user("<command-name>/discuss</command-name>\n<command-message>discuss</command-message>\n<command-args>the plan</command-args>"),
+    user("<command-name>/discuss</command-name>\n<command-message>discuss</command-message>\n<command-args></command-args>"),
     user("Settle the plan for caching."),
 ])
 out, _ = digest(tmp + "/slash.jsonl", "200")
@@ -300,6 +321,51 @@ write(tmp + "/par.jsonl", [
 out, _ = digest(tmp + "/par.jsonl", "200")
 has("digest.py waits parallel", out, "  ⌛ @2: 8 min after · slow build")
 lacks("digest.py waits parallel", out, "· fast")
+# An api-request-blob repeats messages the log already holds: it counts nowhere, and line numbers still count it.
+err = "error: no such branch"
+write(tmp + "/blob.jsonl", [
+    user("Fix it."), use("b1", "Bash", "make x"), res("b1", True, err),
+    jl({"type": "api-request-blob", "hash": "h", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "b1", "is_error": True, "content": err}]}}),
+    use("b2", "Bash", "make y"), res("b2", True, "error: second"),
+])
+out, _ = digest(tmp + "/blob.jsonl", "200")
+has("digest.py blob", out, "! Bash @3: " + err)
+has("digest.py blob keeps line numbers", out, "! Bash @6: error: second")
+out, _ = digest("--around", tmp + "/blob.jsonl", "3", "1")
+lacks("digest.py --around blob", out, "@4 ")
+has("digest.py --around blob", out, "@5 ")
+# A message the user typed mid-turn is an attachment: a human turn, unlike a queued task notification.
+def queued(kind, prompt):
+    return jl({"type": "attachment", "timestamp": "2026-01-01T10:06:00.000Z",
+               "attachment": {"type": "queued_command", "prompt": prompt, "origin": {"kind": kind}}})
+write(tmp + "/queued.jsonl", [
+    user("Measure it."), queued("human", "the wifi is slow"), queued("task-notification", "<task-notification>done"),
+    queued("human", [{"type": "text", "text": "see the picture"}, {"type": "image", "source": {}}]),
+])
+out, _ = digest(tmp + "/queued.jsonl", "200")
+has("digest.py queued message", out, "  @2 10:06: the wifi is slow")
+has("digest.py queued message with an image", out, "  @4 10:06: see the picture")
+lacks("digest.py queued notification", out, "task-notification")
+out, _ = digest("--around", tmp + "/queued.jsonl", "2", "0")
+has("digest.py --around queued message", out, "@2 the wifi is slow")
+# A request with no reply for over 5 min, until its retry or its reply; a user back after a break is no stall.
+def api(t):
+    return jl({"type": "api-request", "timestamp": "2026-01-01T%s:00.000Z" % t})
+def reply(t, **extra):
+    return jl(dict({"type": "assistant", "timestamp": "2026-01-01T%s:00.000Z" % t, "message": {"content": []}}, **extra))
+write(tmp + "/stall.jsonl", [
+    user("Check the spec.", timestamp="2026-01-01T10:00:00.000Z"),
+    api("10:00"), jl({"type": "queue-operation", "timestamp": "2026-01-01T10:30:00.000Z"}), api("11:05"), reply("11:12"),
+    api("11:13"), reply("11:14"),
+    api("11:15"), user("back", timestamp="2026-01-01T13:00:00.000Z"), api("13:00"), reply("13:01"),
+    api("13:02"), reply("13:20", isApiErrorMessage=True, error="rate_limit"), user("go", timestamp="2026-01-01T15:00:00.000Z"),
+])
+out, _ = digest(tmp + "/stall.jsonl", "200")
+has("digest.py stall until a retry", out, "  ⌛ @2: 65 min without a reply, then retried")
+has("digest.py stall until the reply", out, "  ⌛ @4: 7 min without a reply")
+has("digest.py stall until an API error", out, "  ⌛ @12: 18 min without a reply, then an API error")
+check(out.count("without a reply") == 3, "digest.py stall: want 3 lines, got: " + out)
 # --text prints the assistant's prose; --around leaves out entries that only carry harness context and takes a width.
 write(tmp + "/txt.jsonl", [
     user("Hello there"),
