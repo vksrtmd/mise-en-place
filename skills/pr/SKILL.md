@@ -7,10 +7,10 @@ Write the PR from `git diff <default-branch>...HEAD` and its commit list, so it 
 
 **Title**: imperative mood, at most 60 characters, no trailing period. Name the headline change; when there are several, name what they share (`Rewrite four skills as replace overlays`) and leave the list to the summary.
 
-**Body**: for a _small change_ (one sentence names it, the door is two-way and the blast radius is none or one module, per Risk below), two or three sentences of prose: what changed, why, and the evidence for any claim the reader can't check from the diff. Otherwise, this template.
+**Body**: for a _small change_ (one sentence names it, the door is two-way and the blast radius is none or one module, per Risk below), a short paragraph of prose: what changed, why, and the evidence for any claim the reader can't check from the diff. Otherwise, this template.
 
 ```markdown
-[1–3 sentence summary]
+[summary]
 
 **Risk:** <one-way | two-way> door · <none | one module | several modules | whole repo | outside consumers>[: <one sentence: what a bad merge breaks, or what can't be walked back>]
 
@@ -28,7 +28,7 @@ Write the PR from `git diff <default-branch>...HEAD` and its commit list, so it 
 
 ## Summary
 
-The top 1–3 sentences stand alone: a reader who stops there knows what changed and why, in terms of what a user or caller now sees or can do. Several headline changes share a sentence; their list goes in the details. When the repo has a `GLOSSARY.md`, use its terms. Done when it is at most three sentences and names every headline change.
+The summary stands alone: a reader who stops there knows what changed and why, in terms of what a user or caller now sees or can do. Several headline changes share a sentence; their list goes in the details. When the repo has a `GLOSSARY.md`, use its terms. Done when it names every headline change and leaves the detail below.
 
 ## Risk
 
