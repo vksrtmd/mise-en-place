@@ -407,7 +407,7 @@ def pauses(entries, alive, w):
         first, last = r["stops"][0], r["stops"][-1]
         by_model = {}
         for a in alive:
-            if (prev is None or a["t"] > prev) and a["t"] <= last["t"]:
+            if a["o"] and (prev is None or a["t"] > prev) and a["t"] <= last["t"]:
                 by_model[a["m"]] = by_model.get(a["m"], 0) + a["o"]
         spent = ", ".join("%s %s" % (m, compact(by_model[m])) for m in sorted(by_model)) or "none"
         n = len(r["stops"])

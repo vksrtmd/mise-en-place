@@ -661,6 +661,13 @@ has("digest.py split message", sp, "· out tokens 720")
 has("digest.py split message", sp, "    out tokens since the start: opus-5-5 1k")
 # Entries with no message id count one by one.
 has("digest.py no message id", sed_range(out, r"^## agent · bbbbbbbb", r"^$"), "· out tokens 800")
+# A message still running at a pause counts after it: before it, no model spent anything.
+strad = agent_dir("strad", {
+    "aaaaaaaa": [user("go", timestamp="2026-01-01T09:00:00.000Z"), stop("10:00"), user("back", timestamp="2026-01-01T10:20:00.000Z")],
+    "bbbbbbbb": [part("09:59", 50, "msg_3"), part("10:01", 50, "msg_3")],
+})
+out, _ = digest(strad, "200")
+has("digest.py message across a pause", out, "    out tokens since the start: none")
 
 # An AskUserQuestion call shows each question and its option labels, cut to the width like other calls.
 ask = {"questions": [{"question": "How should Cargo builds be limited?", "header": "Cargo", "multiSelect": False,
