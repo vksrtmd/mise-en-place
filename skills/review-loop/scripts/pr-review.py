@@ -9,8 +9,8 @@
 
 `open` prints: number, url, state, public, cross_repo, base, branch, head, last_reviewed (the commit the last
 round reviewed, null before the first), next_round, and three lists:
-  open      items to answer: id, from (loop, member, bot, outside), author, path, line, url, body, and the
-            thread's later messages as replies
+  open      items to answer: id, from (loop, member, bot, outside), author, path, line, outdated (the line
+            is from an older commit), url, body, and the thread's later messages as replies
   waiting   a human's threads answered with a rejection and left for them
   rejected  earlier findings answered `rejected`, each with its reason
 
@@ -19,7 +19,8 @@ findings. A finding on a line the PR's diff shows becomes an inline comment, any
 local HEAD to be the PR's head, and is safe to rerun after a failure.
 
 `answer` replies to a thread and resolves it, except a human's thread answered `rejected`, which stays open for
-them. A PR comment or review body can't be resolved, so its answer is a PR comment naming its URL.
+them. When the thread already ends in the same verdict, it only resolves. A PR comment or review body can't be
+resolved, so its answer is a PR comment naming its URL.
 
 Every body posted here starts with `**review-loop`. The marker counts only on the signed-in user's own comments, so
 nobody else can fake a round or an answer.
@@ -36,8 +37,8 @@ REPLY = re.compile(r"\*\*review-loop reply \((fixed|rejected)\)\*\*(?: to (\S+))
 
 COMMENT = "author{login __typename} authorAssociation body url"
 CONNECTIONS = {
-    "reviewThreads": "id isResolved path line originalLine first:comments(first:1){nodes{%s}} "
-                     "last:comments(last:50){totalCount nodes{%s}}" % (COMMENT, COMMENT),
+    "reviewThreads": "id isResolved isOutdated path line originalLine first:comments(first:1){nodes{state %s}} "
+                     "last:comments(last:50){totalCount nodes{state %s}}" % (COMMENT, COMMENT),
     "reviews": "id state commit{oid} " + COMMENT,
     "comments": "id " + COMMENT,
 }
@@ -124,19 +125,25 @@ def cmd_open(ref):
         first, later = t["first"]["nodes"][0], t["last"]["nodes"]
         if len(later) == t["last"]["totalCount"]:
             later = later[1:]
-        item = {"id": t["id"], "from": source(first, viewer), "author": login(first), "path": t["path"],
-                "line": t["line"] or t["originalLine"], "url": first["url"], "body": first["body"],
-                "replies": [{"author": login(c), "body": c["body"]} for c in later]}
-        last = later[-1] if later else None
-        answer = marked(REPLY, last, viewer) if last else None
-        if answer and answer.group(1) == "rejected":
-            rejected.append({"finding": first["body"], "path": t["path"], "reason": reject_reason(last)})
-        if t["isResolved"]:
+        # A pending comment is the user's unsubmitted draft.
+        if first["state"] == "PENDING":
             continue
-        # An answered thread of our own or a bot's is still open when resolving it failed.
-        (waiting if answer and item["from"] in ("member", "outside") else items).append(item)
+        later = [c for c in later if c["state"] != "PENDING"]
+        item = {"id": t["id"], "from": source(first, viewer), "author": login(first), "path": t["path"],
+                "line": t["line"] or t["originalLine"], "outdated": t["isOutdated"],
+                "url": first["url"], "body": first["body"],
+                "replies": [{"author": login(c), "body": c["body"]} for c in later]}
+        ours = [c for c in later if marked(REPLY, c, viewer)]
+        standing = ours and marked(REPLY, ours[-1], viewer).group(1) == "rejected" and (
+            t["isResolved"] or ours[-1] is later[-1])
+        if standing:
+            rejected.append({"finding": first["body"], "path": t["path"], "reason": reject_reason(ours[-1])})
+        if not t["isResolved"]:
+            # Any other answered thread is unresolved because resolving it failed.
+            (waiting if standing and item["from"] in ("member", "outside") else items).append(item)
 
-    reviews, comments = fetch(pr, "reviews"), fetch(pr, "comments")
+    reviews = [r for r in fetch(pr, "reviews") if r["state"] != "PENDING"]
+    comments = fetch(pr, "comments")
     answers = {}
     for c in comments:
         m = marked(REPLY, c, viewer)
@@ -150,7 +157,7 @@ def cmd_open(ref):
             rejected.append({"finding": c["body"], "path": None, "reason": reason})
         if verdict is None:
             items.append({"id": c["url"], "from": source(c, viewer), "author": login(c), "path": None,
-                          "line": None, "url": c["url"], "body": c["body"], "replies": []})
+                          "line": None, "outdated": False, "url": c["url"], "body": c["body"], "replies": []})
 
     done = rounds(reviews, viewer)
     visibility = json.loads(gh(["repo", "view", "%s/%s" % (pr["owner"], pr["repo"]), "--json", "visibility"]))
@@ -202,6 +209,8 @@ def read_findings(path):
             die(where + "body is empty", 2)
         if f.get("side", "RIGHT") not in ("LEFT", "RIGHT"):
             die(where + "side must be LEFT or RIGHT", 2)
+        if not isinstance(f.get("path"), (str, type(None))):
+            die(where + "path must be a string", 2)
         for key in ("line", "start_line"):
             if f.get(key) is not None and type(f[key]) is not int:
                 die(where + key + " must be a number", 2)
@@ -214,7 +223,11 @@ def cmd_post(ref, number, path):
     if head != pr["headRefOid"]:
         die("local HEAD %s is not the PR's head %s: push or pull first (just after a push, GitHub can lag a few "
             "seconds)" % (head[:9], pr["headRefOid"][:9]))
-    last = rounds(fetch(pr, "reviews"), viewer)
+    reviews = fetch(pr, "reviews")
+    if any(r["state"] == "PENDING" for r in reviews):
+        die("the user has an unsubmitted review on this PR, and GitHub takes no second one: ask them to submit or "
+            "discard it")
+    last = rounds(reviews, viewer)
     want = last[-1][0] + 1 if last else 1
     if number != want:
         die("round %d can't be posted: the PR's next round is %d" % (number, want))
@@ -222,7 +235,7 @@ def cmd_post(ref, number, path):
     lines, inline, loose = diff_lines(pr), [], []
     for f in findings:
         side, line, start = f.get("side", "RIGHT"), f.get("line"), f.get("start_line")
-        body = "**review-loop (round %d): %s**\n\n%s" % (number, f["severity"], f["body"].strip())
+        body = "**review-loop (round %d): %s**\n\n%s" % (number, f["severity"], f["body"].replace("\r\n", "\n").strip())
         hunk = lines.get((f.get("path"), side, line))
         if hunk is None:
             if f.get("path"):
@@ -258,6 +271,8 @@ def cmd_answer(ref, item, verdict, path):
         die("the answer is empty", 2)
     mark = "**review-loop reply (%s)**" % verdict
 
+    if "#discussion_r" in item:
+        die("answer a thread by its id, not its URL", 2)
     if item.startswith("https://"):
         pr = load_pr(ref)
         if not item.startswith(pr["url"] + "#"):
@@ -269,14 +284,17 @@ def cmd_answer(ref, item, verdict, path):
 
     viewer = me()
     thread = gql("query($id:ID!){node(id:$id){... on PullRequestReviewThread{pullRequest{url} "
-                 "comments(first:1){nodes{%s}}}}}" % COMMENT, id=item)["node"]
+                 "first:comments(first:1){nodes{%s}} last:comments(last:1){nodes{%s}}}}}" % (COMMENT, COMMENT),
+                 id=item)["node"]
     if not thread:
         die("no review thread %s" % item, 2)
     if thread["pullRequest"]["url"] != load_pr(ref)["url"]:
         die("thread %s is on %s" % (item, thread["pullRequest"]["url"]), 2)
-    gql("mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,"
-        "body:$body}){comment{url}}}", id=item, body="%s\n\n%s" % (mark, text))
-    if verdict == "rejected" and source(thread["comments"]["nodes"][0], viewer) in ("member", "outside"):
+    there = marked(REPLY, thread["last"]["nodes"][0], viewer)
+    if not there or there.group(1) != verdict:
+        gql("mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,"
+            "body:$body}){comment{url}}}", id=item, body="%s\n\n%s" % (mark, text))
+    if verdict == "rejected" and source(thread["first"]["nodes"][0], viewer) in ("member", "outside"):
         print("answered, left open for its author")
         return
     gql("mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}", id=item)

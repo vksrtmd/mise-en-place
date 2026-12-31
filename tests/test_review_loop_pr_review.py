@@ -31,7 +31,7 @@ a = sys.argv[1:]
 def save(): json.dump(db, open(path, "w"))
 def out(x): print(json.dumps(x)); save(); sys.exit(0)
 def comment(body, n): return {"author": {"login": "me", "__typename": "User"}, "authorAssociation": "OWNER",
-                              "body": body, "url": db["pr"]["url"] + "#new-" + str(n)}
+                              "state": "SUBMITTED", "body": body, "url": db["pr"]["url"] + "#new-" + str(n)}
 if a[:2] == ["pr", "view"]: out(db["pr"])
 if a[:2] == ["repo", "view"]: out({"visibility": db["visibility"]})
 if "--slurp" in a: out([db["files"][:1], db["files"][1:]])
@@ -54,12 +54,13 @@ if "resolveReviewThread" in q:
     [t for t in db["threads"] if t["id"] == v["id"]][0]["isResolved"] = True; out({"data": {}})
 def shape(t):
     c = t["comments"]
-    return dict({k: t[k] for k in ("id", "isResolved", "path", "line", "originalLine")},
+    return dict({k: t[k] for k in ("id", "isResolved", "isOutdated", "path", "line", "originalLine")},
                 first={"nodes": c[:1]}, last={"totalCount": len(c), "nodes": c[-50:]})
 if "node(id" in q:
     t = [t for t in db["threads"] if t["id"] == v["id"]]
     out({"data": {"node": {"pullRequest": {"url": t[0].get("pr", db["pr"]["url"])},
-                           "comments": {"nodes": t[0]["comments"][:1]}} if t else None}})
+                           "first": {"nodes": t[0]["comments"][:1]},
+                           "last": {"nodes": t[0]["comments"][-1:]}} if t else None}})
 name = re.search(r"\{(reviewThreads|reviews|comments)\(first:50", q).group(1)
 nodes = [shape(t) for t in db["threads"]] if name == "reviewThreads" else db[name]
 i = int(v["after"] or 0)
@@ -74,13 +75,14 @@ git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty"
 HEAD = run(["git", "rev-parse", "HEAD"], cwd=tmp + "/repo")[0]
 
 
-def c(who, body, n, assoc="NONE", kind="User"):
+def c(who, body, n, assoc="NONE", kind="User", state="SUBMITTED"):
     return {"id": "x", "author": {"login": who, "__typename": kind} if who else None, "authorAssociation": assoc,
-            "body": body, "url": "%s#c%d" % (URL, n)}
+            "body": body, "url": "%s#c%d" % (URL, n), "state": state}
 
 
 def thread(i, *comments, **kw):
-    return dict({"id": "PRRT_%s" % i, "isResolved": False, "path": "a.py", "line": 5, "originalLine": 4,
+    return dict({"id": "PRRT_%s" % i, "isResolved": False, "isOutdated": False, "path": "a.py", "line": 5,
+                 "originalLine": 4,
                  "comments": list(comments)}, **kw)
 
 
@@ -174,6 +176,31 @@ eq("replies", [r["body"] for r in s["open"][0]["replies"]], [NO + "\n\nx", "but"
 eq("waiting", [i["id"] for i in s["waiting"]], ["PRRT_left"])
 eq("reasons", [r["reason"] for r in s["rejected"]], ["By design.", "Not so.", "Nope.", "Wanted."])
 
+# open: a `fixed` answer whose thread is unresolved needs another go; a rejection outlives later replies once resolved.
+setup(threads=[
+    thread("half", c("mate", "why?", 1, "MEMBER"), c("me", YES + "\n\nFixed.", 2, "OWNER"), isOutdated=True),
+    thread("thanks", c("me", FOUND, 3, "OWNER"), c("me", NO + "\n\nBy design.", 4, "OWNER"),
+           c("bot", "Understood.", 5, kind="Bot"), isResolved=True),
+    thread("turned", c("me", FOUND, 6, "OWNER"), c("me", NO + "\n\nNo.", 7, "OWNER"),
+           c("me", YES + "\n\nFixed after all.", 8, "OWNER"), isResolved=True)])
+s = state()
+eq("half answered", [(i["id"], i["outdated"]) for i in s["open"]], [("PRRT_half", True)])
+eq("half answered, waiting", s["waiting"], [])
+eq("kept rejections", [r["reason"] for r in s["rejected"]], ["By design."])
+
+# The user's unsubmitted draft review is private: it is no item, and `post` stops before sending anything.
+DRAFT = review("me", "private notes", 1, assoc="OWNER")
+DRAFT["state"] = "PENDING"
+setup(reviews=[DRAFT], threads=[
+    thread("draft", c("me", "rename?", 2, "OWNER", state="PENDING")),
+    thread("reply", c("mate", "why?", 3, "MEMBER"), c("me", NO + "\n\nx", 4, "OWNER"),
+           c("me", "hm", 5, "OWNER", state="PENDING"))])
+s = state()
+eq("drafts", (s["open"], [(i["id"], len(i["replies"])) for i in s["waiting"]]), ([], [("PRRT_reply", 1)]))
+out, code = post(1, [{"severity": "Must fix", "body": "x"}])
+eq("post over a draft", (code, db()["comments"]), (1, []))
+has("post over a draft", out, "unsubmitted review")
+
 # post: findings on diff lines go inline, the rest become comments.
 PATCH = "@@ -1,3 +1,4 @@ def f\n one\n-two\n+TWO\n+new\n three\n\\ No newline at end of file\n@@ -20 +21,2 @@\n x\n+y"
 FILES = [{"filename": "big.bin"}, {"filename": "a.py", "patch": PATCH}]
@@ -201,13 +228,13 @@ eq("round recorded", (s["next_round"], s["last_reviewed"]), (2, HEAD))
 
 # post: rerunning after a failure adds only what is missing; a posted round is refused.
 setup(files=FILES, fail="/reviews")
-out, code = post(1, [finding(99)])
+out, code = post(1, [finding(99, body="Bad\r\nline")])
 eq("failed review", code, 1)
 has("failed review", out, "HTTP 502")
 d = db()
 del d["fail"]
 setup(**d)
-eq("rerun", post(1, [finding(99)])[1], 0)
+eq("rerun", post(1, [finding(99, body="Bad\r\nline")])[1], 0)
 eq("no duplicate", len(db()["comments"]), 1)
 out, code = post(1, [])
 eq("same round", code, 1)
@@ -222,7 +249,7 @@ out, code = post(1, [finding(1)])
 eq("stale head", code, 1)
 has("stale head", out, "push or pull first")
 setup()
-for bad in ({"severity": "Must fix"}, {"severity": "Blocker", "body": "x"}, finding("5"), "x"):
+for bad in ({"severity": "Must fix"}, {"severity": "Blocker", "body": "x"}, finding("5"), finding(1, path=["a.py"]), "x"):
     eq("malformed %r" % (bad,), post(1, [bad])[1], 2)
 eq("nothing sent", [u for u, _ in db()["calls"] if u.endswith(("/reviews", "/comments"))], [])
 
@@ -243,13 +270,19 @@ setup(comments=[c("mate", "one", 1, "MEMBER")])
 eq("answer comment", pr("answer", "7", URL + "#c1", "fixed", body_file("Fixed in abc."))[1], 0)
 eq("comment closed", state()["open"], [])
 
-# answer: refused for another PR's item, an unknown thread, an empty answer.
+# answer: an answer that is already there is not repeated, only resolved.
+setup(threads=[thread("half", c("mate", "why?", 1, "MEMBER"), c("me", YES + "\n\nFixed.", 2, "OWNER"))])
+eq("finish answer", pr("answer", "7", "PRRT_half", "fixed", body_file("Fixed."))[1], 0)
+eq("finished", (len(db()["threads"][0]["comments"]), db()["threads"][0]["isResolved"]), (2, True))
+
+# answer: refused for another PR's item, an unknown thread, a thread named by URL, an empty answer.
 setup(threads=[thread("far", c("me", FOUND, 1, "OWNER"), pr="https://github.com/o/r/pull/8")])
+eq("thread by URL", pr("answer", "7", URL + "#discussion_r1", "fixed", body_file("x"))[1], 2)
 eq("other PR's thread", pr("answer", "7", "PRRT_far", "fixed", body_file("x"))[1], 2)
 eq("other PR's comment", pr("answer", "7", "https://github.com/o/r/pull/70#c1", "fixed", body_file("x"))[1], 2)
 eq("unknown thread", pr("answer", "7", "PRRT_none", "fixed", body_file("x"))[1], 2)
 eq("empty answer", pr("answer", "7", "PRRT_far", "fixed", body_file(" \n"))[1], 2)
 eq("bad verdict", pr("answer", "7", "PRRT_far", "maybe", body_file("x"))[1], 2)
-eq("no reply sent", len(db()["threads"][0]["comments"]), 1)
+eq("no reply sent", (len(db()["threads"][0]["comments"]), db()["comments"]), (1, []))
 
 sys.exit(lib.finish())
