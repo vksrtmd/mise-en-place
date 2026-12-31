@@ -94,7 +94,7 @@ The destination fixes the scope; work beyond it is **out of scope** and goes in 
 
 ## Invocation
 
-Work through resolves one ticket per session. Charting resolves only its research tickets, in parallel, and the Charting decisions ticket.
+Work through resolves one ticket per session, or, when only fog is left, turns it into tickets. Charting resolves only its research tickets, in parallel, and the Charting decisions ticket.
 
 ### Chart the map
 
@@ -112,9 +112,9 @@ User invokes with a loose idea.
 User invokes with a map (URL or number). A ticket is **optional**: without one, you pick the next decision.
 
 1. Load the **map**: `gh issue view <n> --json number,title,body,labels,comments`.
-2. Choose the ticket. If the user named one, use it. Otherwise take the first frontier ticket in order. **Claim it** (see [Tickets](#tickets)). When the frontier is empty, what is left decides:
+2. Choose the ticket. If the user named one, use it. Otherwise take the first frontier ticket in order. **Claim it** (see [Tickets](#tickets)). When the frontier is empty, list the map's open children, claimed and blocked ones included (the frontier query without its assignee and blocker tests); what is left decides:
    - open tickets, all claimed or blocked: name them to the user, with who or what holds each, and stop;
-   - only fog: call the Skill tool with "discuss" to turn **Not yet specified** into tickets with the user, create them as in Chart step 4, and stop;
+   - only fog: call the Skill tool with "discuss" to turn **Not yet specified** into tickets with the user. Create them as in Chart step 4, record what the discussion settled as a closed `wayfinder:discussion` ticket as Chart step 3 does, move what it ruled out to **Out of scope**, clear each patch it dealt with from **Not yet specified**, and stop;
    - neither: tell the user the map is done.
 3. **Read the prior research** before resolving or dispatching anything: every closed ticket the ticket's body and comments cite or that Decisions-so-far indexes as bearing on its question, and each research file their context pointers name. Run `git fetch origin` first, since research branches are never merged. When a pointer names only a ticket or a branch, find the file with `git ls-tree -r --name-only origin/research/<name>`; when there is none, say so in every brief. Write each file out (`git show <ref>:<path> > "$dir/<name>.md"`, `$dir` from `mktemp -d`) and read it with the Read tool to its last line, since a long Bash result is cut to a preview. A comment written before the research landed holds stale hypotheses; the file holds the facts.
 4. Resolve it as the type its label names (see [Ticket Types](#ticket-types)). Every subagent brief names the research files from step 3 by their exact `git show` paths, so the agent reads the facts itself. **Zoom as needed**: fetch the full body of any other related ticket on demand; call the Skill tool for whichever skills the `## Notes` block names.

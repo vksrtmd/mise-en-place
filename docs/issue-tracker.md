@@ -49,6 +49,6 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
   gh api --paginate repos/<owner>/<repo>/issues/<map>/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) == 0 and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'
   ```
 
-  Where sub-issues or dependencies aren't enabled, read the children from the map's task list, and drop any that is closed, has an assignee, or has an open issue in its `Blocked by` line.
+  Where sub-issues aren't enabled, read the children from the map's task list instead, and drop any that is closed or has an assignee. Where dependencies aren't enabled, drop the `and .issue_dependencies_summary.blocked_by == 0` test, and drop any child with an open issue in its `Blocked by` line.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
