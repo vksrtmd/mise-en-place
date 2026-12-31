@@ -31,7 +31,7 @@ a = sys.argv[1:]
 def save(): json.dump(db, open(path, "w"))
 def out(x): print(json.dumps(x)); save(); sys.exit(0)
 def comment(body, n): return {"author": {"login": "me", "__typename": "User"}, "authorAssociation": "OWNER",
-                              "state": "SUBMITTED", "body": body, "url": db["pr"]["url"] + "#new-" + str(n)}
+                              "state": "SUBMITTED", "createdAt": "2026-01-02T00:00:00Z", "body": body, "url": db["pr"]["url"] + "#new-" + str(n)}
 if a[:2] == ["pr", "view"]: out(db["pr"])
 if a[:2] == ["repo", "view"]: out({"visibility": db["visibility"]})
 if "--slurp" in a: out([db["files"][:1], db["files"][1:]])
@@ -77,7 +77,8 @@ HEAD = run(["git", "rev-parse", "HEAD"], cwd=tmp + "/repo")[0]
 
 def c(who, body, n, assoc="NONE", kind="User", state="SUBMITTED"):
     return {"id": "x", "author": {"login": who, "__typename": kind} if who else None, "authorAssociation": assoc,
-            "body": body, "url": "%s#c%d" % (URL, n), "state": state}
+            "body": body, "url": "%s#c%d" % (URL, n), "state": state,
+            "createdAt": "2026-01-01T00:00:%02dZ" % n}
 
 
 def thread(i, *comments, **kw):
@@ -158,6 +159,7 @@ eq("sources", [(i["id"], i["from"]) for i in s["open"]],
    [("PRRT_mine", "loop"), ("PRRT_typed", "member"), ("PRRT_bot", "bot"), ("PRRT_out", "outside"),
     ("PRRT_ghost", "outside"), (URL + "#c13", "member"), (URL + "#c14", "outside")])
 eq("outdated line", s["open"][3]["line"], 4)
+eq("created", [i["created"][-3:] for i in s["open"]][::5], ["01Z", "13Z"])
 eq("rounds", (s["next_round"], s["last_reviewed"], s["public"]), (3, HEAD, True))
 
 # open: answers. A reply after ours reopens the item; a forged marker answers nothing.
@@ -200,6 +202,9 @@ eq("drafts", (s["open"], [(i["id"], len(i["replies"])) for i in s["waiting"]]), 
 out, code = post(1, [{"severity": "Must fix", "body": "x"}])
 eq("post over a draft", (code, db()["comments"]), (1, []))
 has("post over a draft", out, "unsubmitted review")
+out, code = pr("answer", "7", "PRRT_reply", "fixed", body_file("x"))
+eq("answer over a draft", (code, len(db()["threads"][1]["comments"])), (1, 3))
+has("answer over a draft", out, "unsubmitted review")
 
 # post: findings on diff lines go inline, the rest become comments.
 PATCH = "@@ -1,3 +1,4 @@ def f\n one\n-two\n+TWO\n+new\n three\n\\ No newline at end of file\n@@ -20 +21,2 @@\n x\n+y"
@@ -269,6 +274,10 @@ for verdict, unresolved in (("fixed", []), ("rejected", ["PRRT_human"])):
 setup(comments=[c("mate", "one", 1, "MEMBER")])
 eq("answer comment", pr("answer", "7", URL + "#c1", "fixed", body_file("Fixed in abc."))[1], 0)
 eq("comment closed", state()["open"], [])
+eq("answer repeated", pr("answer", "7", URL + "#c1", "fixed", body_file("Fixed in abc."))[1], 0)
+eq("not repeated", len(db()["comments"]), 2)
+eq("answer changed", pr("answer", "7", URL + "#c1", "rejected", body_file("No."))[1], 0)
+eq("last verdict counts", (len(db()["comments"]), state()["rejected"][0]["reason"]), (3, "No."))
 
 # answer: an answer that is already there is not repeated, only resolved.
 setup(threads=[thread("half", c("mate", "why?", 1, "MEMBER"), c("me", YES + "\n\nFixed.", 2, "OWNER"))])

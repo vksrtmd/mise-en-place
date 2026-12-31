@@ -10,7 +10,7 @@
 `open` prints: number, url, state, public, cross_repo, base, branch, head, last_reviewed (the commit the last
 round reviewed, null before the first), next_round, and three lists:
   open      items to answer: id, from (loop, member, bot, outside), author, path, line, outdated (the line
-            is from an older commit), url, body, and the thread's later messages as replies
+            is from an older commit), url, created, body, and the thread's later messages as replies
   waiting   a human's threads answered with a rejection and left for them
   rejected  earlier findings answered `rejected`, each with its reason
 
@@ -19,8 +19,9 @@ findings. A finding on a line the PR's diff shows becomes an inline comment, any
 local HEAD to be the PR's head, and is safe to rerun after a failure.
 
 `answer` replies to a thread and resolves it, except a human's thread answered `rejected`, which stays open for
-them. When the thread already ends in the same verdict, it only resolves. A PR comment or review body can't be
-resolved, so its answer is a PR comment naming its URL.
+them. A PR comment or review body can't be resolved, so its answer is a PR comment naming its URL. An answer that is
+already there with the same verdict isn't posted again. Like `post`, answering a thread stops while the signed-in user
+has an unsubmitted review on the PR.
 
 Every body posted here starts with `**review-loop`. The marker counts only on the signed-in user's own comments, so
 nobody else can fake a round or an answer.
@@ -35,7 +36,7 @@ FINDING = re.compile(r"\*\*review-loop \(round (\d+)\): ")
 ROUND = re.compile(r"\*\*review-loop \(round (\d+)\)\*\*")
 REPLY = re.compile(r"\*\*review-loop reply \((fixed|rejected)\)\*\*(?: to (\S+))?\s*")
 
-COMMENT = "author{login __typename} authorAssociation body url"
+COMMENT = "author{login __typename} authorAssociation body url createdAt"
 CONNECTIONS = {
     "reviewThreads": "id isResolved isOutdated path line originalLine first:comments(first:1){nodes{state %s}} "
                      "last:comments(last:50){totalCount nodes{state %s}}" % (COMMENT, COMMENT),
@@ -103,6 +104,12 @@ def source(c, viewer):
     return "member" if c["authorAssociation"] in ("OWNER", "MEMBER", "COLLABORATOR") else "outside"
 
 
+def refuse_draft(reviews):
+    if any(r["state"] == "PENDING" for r in reviews):
+        die("the user has an unsubmitted review on this PR, and GitHub would refuse a second one or put a reply into "
+            "it: ask them to submit or discard it")
+
+
 def rounds(reviews, viewer):
     """[(round, reviewed commit)] of the loop's own reviews."""
     out = []
@@ -131,7 +138,7 @@ def cmd_open(ref):
         later = [c for c in later if c["state"] != "PENDING"]
         item = {"id": t["id"], "from": source(first, viewer), "author": login(first), "path": t["path"],
                 "line": t["line"] or t["originalLine"], "outdated": t["isOutdated"],
-                "url": first["url"], "body": first["body"],
+                "url": first["url"], "created": first["createdAt"], "body": first["body"],
                 "replies": [{"author": login(c), "body": c["body"]} for c in later]}
         ours = [c for c in later if marked(REPLY, c, viewer)]
         standing = ours and marked(REPLY, ours[-1], viewer).group(1) == "rejected" and (
@@ -157,7 +164,8 @@ def cmd_open(ref):
             rejected.append({"finding": c["body"], "path": None, "reason": reason})
         if verdict is None:
             items.append({"id": c["url"], "from": source(c, viewer), "author": login(c), "path": None,
-                          "line": None, "outdated": False, "url": c["url"], "body": c["body"], "replies": []})
+                          "line": None, "outdated": False, "url": c["url"],
+                          "created": c["createdAt"], "body": c["body"], "replies": []})
 
     done = rounds(reviews, viewer)
     visibility = json.loads(gh(["repo", "view", "%s/%s" % (pr["owner"], pr["repo"]), "--json", "visibility"]))
@@ -224,9 +232,7 @@ def cmd_post(ref, number, path):
         die("local HEAD %s is not the PR's head %s: push or pull first (just after a push, GitHub can lag a few "
             "seconds)" % (head[:9], pr["headRefOid"][:9]))
     reviews = fetch(pr, "reviews")
-    if any(r["state"] == "PENDING" for r in reviews):
-        die("the user has an unsubmitted review on this PR, and GitHub takes no second one: ask them to submit or "
-            "discard it")
+    refuse_draft(reviews)
     last = rounds(reviews, viewer)
     want = last[-1][0] + 1 if last else 1
     if number != want:
@@ -273,23 +279,28 @@ def cmd_answer(ref, item, verdict, path):
 
     if "#discussion_r" in item:
         die("answer a thread by its id, not its URL", 2)
+    pr, viewer = load_pr(ref), me()
     if item.startswith("https://"):
-        pr = load_pr(ref)
         if not item.startswith(pr["url"] + "#"):
             die("%s is not on %s" % (item, pr["url"]), 2)
+        replies = [marked(REPLY, c, viewer) for c in fetch(pr, "comments")]
+        there = [m.group(1) for m in replies if m and m.group(2) == item]
+        if there[-1:] == [verdict]:
+            print("already answered")
+            return
         gh(["api", "repos/%s/%s/issues/%d/comments" % (pr["owner"], pr["repo"], pr["number"]), "--input", "-"],
            {"body": "%s to %s\n\n%s" % (mark, item, text)})
         print("answered")
         return
 
-    viewer = me()
     thread = gql("query($id:ID!){node(id:$id){... on PullRequestReviewThread{pullRequest{url} "
                  "first:comments(first:1){nodes{%s}} last:comments(last:1){nodes{%s}}}}}" % (COMMENT, COMMENT),
                  id=item)["node"]
     if not thread:
         die("no review thread %s" % item, 2)
-    if thread["pullRequest"]["url"] != load_pr(ref)["url"]:
+    if thread["pullRequest"]["url"] != pr["url"]:
         die("thread %s is on %s" % (item, thread["pullRequest"]["url"]), 2)
+    refuse_draft(fetch(pr, "reviews"))
     there = marked(REPLY, thread["last"]["nodes"][0], viewer)
     if not there or there.group(1) != verdict:
         gql("mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,"
