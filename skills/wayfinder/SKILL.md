@@ -72,14 +72,14 @@ The answer is recorded on resolution as a comment (see [Work through the map](#w
 
 Every ticket is either **HITL** (human in the loop, worked _with_ a human who speaks for themselves) or **AFK**, driven by the agent alone. A HITL ticket resolves once the human has answered every question put to them and confirmed the resolution.
 
-- **Research** (AFK): Reading documentation, third-party APIs, or local resources like knowledge bases to surface a fact a decision waits on. Resolved by calling the Skill tool with "research", which runs it in a background agent. Use when knowledge outside the current working directory is required.
+- **Research** (AFK): Reading documentation, third-party APIs, or local resources like knowledge bases to surface a fact a decision waits on. Resolved by calling the Skill tool with "research", which runs it in a background agent. It always blocks a discussion ticket, where its findings are turned into a decision: create that ticket too when none exists. Use when knowledge outside the current working directory is required.
 - **Prototype** (HITL): Raise the fidelity of the discussion by making a cheap, rough, concrete artifact to react to (an outline, a rough take, a stub, or UI/logic code) by calling the Skill tool with "prototype". Links the prototype as an asset. Use when "how should it look", "how should it behave" or "does it hold, and how fast is it" is the key question.
 - **Discussion** (HITL): Conversation. The default case. Always call the Skill tool with "discuss".
 - **Task** (HITL or AFK): Manual work that must happen before a _decision_ can be made: nothing to decide, prototype, or research, but the discussion is blocked until it's done. Signing up for a service so its API can be judged, provisioning access, moving data so its shape can be seen. This is the one type that _does_, and it earns its place by unblocking a decision. The agent drives it alone where it can (AFK); otherwise it hands the human a precise checklist (HITL). Resolved when the work is done; the answer records what was done and any resulting facts (credentials location, new URLs, row counts) later tickets depend on.
 
 ## Fog of war
 
-The map is _deliberately_ incomplete: chart only what you can see. Beyond the live tickets lies the **fog of war**: decisions and investigations you can tell are coming but can't yet pin down, because they hang on questions still open. Resolving a ticket clears the fog ahead of it, graduating whatever's now specifiable into fresh tickets, until the way to the destination is clear and no tickets remain.
+The map is _deliberately_ incomplete: chart only what you can see. Beyond the live tickets lies the **fog of war**: decisions and investigations you can tell are coming but can't yet pin down, because they hang on questions still open. Resolving a ticket clears the fog ahead of it, graduating whatever's now specifiable into fresh tickets, until the way to the destination is clear: no open tickets, and **Not yet specified** empty.
 
 The map's **Not yet specified** section holds that dim view: the suspected question, the area to revisit. Everything there is in scope but not sharp enough to ticket, written as loosely or fully as the view allows; it doubles as a signpost for collaborators.
 
@@ -94,7 +94,7 @@ The destination fixes the scope; work beyond it is **out of scope** and goes in 
 
 ## Invocation
 
-Work through resolves one ticket per session. Charting resolves only its research tickets, in parallel, and the Charting decisions ticket.
+Work through resolves one ticket per session, or, when only fog is left, turns it into tickets. Charting resolves only its research tickets, in parallel, and the Charting decisions ticket.
 
 ### Chart the map
 
@@ -112,7 +112,10 @@ User invokes with a loose idea.
 User invokes with a map (URL or number). A ticket is **optional**: without one, you pick the next decision.
 
 1. Load the **map**: `gh issue view <n> --json number,title,body,labels,comments`.
-2. Choose the ticket. If the user named one, use it. Otherwise take the first frontier ticket in order. **Claim it** (see [Tickets](#tickets)).
+2. Choose the ticket. If the user named one, use it. Otherwise take the first frontier ticket in order. **Claim it** (see [Tickets](#tickets)). When the frontier is empty, list the map's open children, claimed and blocked ones included (the frontier query without its assignee and blocker tests); what is left decides:
+   - open tickets, all claimed or blocked: name them to the user, with who or what holds each, and stop;
+   - only fog: call the Skill tool with "discuss" to turn **Not yet specified** into tickets with the user. Create them as in Chart step 4, record what the discussion settled as a closed `wayfinder:discussion` ticket as Chart step 3 does, move what it ruled out to **Out of scope**, clear each patch it dealt with from **Not yet specified**, and stop;
+   - neither: tell the user the map is done.
 3. **Read the prior research** before resolving or dispatching anything: every closed ticket the ticket's body and comments cite or that Decisions-so-far indexes as bearing on its question, and each research file their context pointers name. Run `git fetch origin` first, since research branches are never merged. When a pointer names only a ticket or a branch, find the file with `git ls-tree -r --name-only origin/research/<name>`; when there is none, say so in every brief. Write each file out (`git show <ref>:<path> > "$dir/<name>.md"`, `$dir` from `mktemp -d`) and read it with the Read tool to its last line, since a long Bash result is cut to a preview. A comment written before the research landed holds stale hypotheses; the file holds the facts.
 4. Resolve it as the type its label names (see [Ticket Types](#ticket-types)). Every subagent brief names the research files from step 3 by their exact `git show` paths, so the agent reads the facts itself. **Zoom as needed**: fetch the full body of any other related ticket on demand; call the Skill tool for whichever skills the `## Notes` block names.
 5. Record the resolution. Check it first: post only claims about the code you checked against it. A `discussion` ticket's resolution is its confirmed list; decisions outside that list (made after the user confirmed it) go to the user before posting, even when they answered "your recommendation". When a finding in a research file proved wrong, correct the file too, since later sessions take their facts from it: commit and push in the branch's worktree when one exists; otherwise `git fetch origin`, `git worktree add <path> research/<name>`, commit, push, and remove that worktree and local branch. Then post the answer as a **resolution comment**, **close** the issue, and **append a context pointer** to the map's Decisions-so-far.

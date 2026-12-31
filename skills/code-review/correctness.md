@@ -11,7 +11,7 @@ Order of importance: correct, safe, holds under load, tested, fast, lean.
 
 The code in scope is the diff in a review, or the flows an audit traces.
 
-1. **Bug:** wrong result, crash, missed edge case (empty, zero, last item, rounding, time zones), callers that disagree with what a function returns, a fix applied in one caller while the shared function stays broken, the same rule applied differently in two places.
+1. **Bug:** wrong result, crash, missed edge case (empty, zero, last item, rounding, time zones), callers that disagree with what a function returns, a fix applied in one caller while the shared function stays broken, the same rule applied differently in two places. At every limit in the code (a cap, a threshold, a date cutoff, a page size), work out the result at the limit, just below it and just above it, and check each against the rule the surrounding code follows as well as any examples the spec, tests or commit messages give.
 2. **Risk:** security holes (injection, weak randomness, secrets in code, missing checks on input from users), data loss (writes in the wrong order, no transaction), and **hidden failures**:
    - a `catch` that is empty, only logs and carries on, or is broad enough to swallow unrelated errors (name the ones it would hide)
    - a default value, `null` or empty result returned on error, or `?.` skipping an operation that should have failed loudly

@@ -7,6 +7,8 @@ Mock at **system boundaries** only; use real code for everything you control:
 - Time/randomness
 - File system: use a temp directory; mock it only when that is impossible
 
+Take what a mock returns, raises and writes from an independent source: a recorded response, the dependency's docs or types, or a contract test.
+
 ## Designing for Mockability
 
 At system boundaries, pass external dependencies in (dependency injection), so the test hands over a fake:
