@@ -21,6 +21,10 @@ Check every term against `GLOSSARY.md`: the user's, the ones you write, and thos
 
 For vague or overloaded terms, propose a precise canonical term. "You're saying 'account': do you mean the Customer or the User? Those are different things."
 
+### Qualify generic nouns
+
+When a generic noun (action, event, status, type) would mean two things in one context, qualify it with the concept that owns it: **Message Action**. A noun with one meaning in its context stays bare, even when another context uses it too.
+
 ### Discuss concrete scenarios
 
 Stress-test domain relationships with invented scenarios that probe edge cases and force the user to be precise about the boundaries between concepts.
