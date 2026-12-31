@@ -25,7 +25,7 @@ A **flow** is a path through the skills: one **main flow**, **on-ramps** that me
 
    Either way, the build drives **`/tdd`** and closes with **`/code-review`** of the diff. Reach for **`/tdd`** on its own when you just want to build a concrete behaviour test-first without a full spec, and **`/code-review`** on its own whenever you want to review a branch or PR against a fixed point.
 
-   When the work goes up as a pull request, model-invoked **`/pr`** writes its title and body.
+   When the work goes up as a pull request, model-invoked **`/pr`** writes its title and body. **`/review-loop`** then takes the open PR through rounds of `/code-review` on GitHub (inline comments, fixes, answers, resolved threads) until a round leaves the code unchanged. Every round reviews the whole PR again, so keep it for a PR worth several reviews.
 
 4. **`/retro`** closes the loop. After a build, and especially one that went sideways, it looks back over the session and suggests changes to the agent's **environment** (checks, steering files, pointers, tooling). You apply the suggestions you keep yourself, in a fresh session (after `/clear`) in the repository each one names. The next build then starts from a better environment.
 
